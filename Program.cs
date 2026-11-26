@@ -1,4 +1,6 @@
 using FootballConnect.Data;
+using FootballConnect.Interfaces;
+using FootballConnect.Repositories;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -12,6 +14,8 @@ builder.Services.AddOpenApi();
 builder.Services.AddDbContext<ApplicationDbContext>(
     options => options.UseSqlite(
         builder.Configuration.GetConnectionString("DefaultConnection")));
+
+builder.Services.AddScoped<IClubRepository, ClubRepository>();
 
 var app = builder.Build();
 
