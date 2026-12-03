@@ -1,54 +1,224 @@
 @page "/"
 @attribute [Authorize]
+@using System.Globalization
+@using System.Net
+@using System.Text.Json
+@inject DashboardService DashboardService
+@inject CustomAuthenticationStateProvider AuthState
 
 <PageTitle>Dashboard | FootballConnect</PageTitle>
 
-<h1>Football overview</h1>
-<p class="page-description">
-    Manage your football clubs, players, fixtures and performance statistics.
-</p>
-
-<div class="dashboard-grid">
-    <div class="stat-card">
-        <div class="stat-label">Total Clubs</div>
-        <div class="stat-value">—</div>
-        <div class="stat-caption">Registered football clubs</div>
+<div class="dashboard-header">
+    <div>
+        <h1>Football overview</h1>
+        <p class="page-description">Welcome back, @AuthState.CurrentUser?.FirstName.</p>
     </div>
-
-    <div class="stat-card">
-        <div class="stat-label">Total Players</div>
-        <div class="stat-value">—</div>
-        <div class="stat-caption">Registered football players</div>
-    </div>
-
-    <div class="stat-card">
-        <div class="stat-label">Total Matches</div>
-        <div class="stat-value">—</div>
-        <div class="stat-caption">Scheduled and recorded matches</div>
-    </div>
-
-    <div class="stat-card">
-        <div class="stat-label">Goals Scored</div>
-        <div class="stat-value">—</div>
-        <div class="stat-caption">Recorded football goals</div>
-    </div>
+    <button type="button" class="fc-button" @onclick="LoadDashboardAsync" disabled="@_isLoading">
+        @(_isLoading ? "Refreshing…" : "Refresh dashboard")
+    </button>
 </div>
 
-<section class="content-card">
-    <h2>Welcome to FootballConnect</h2>
-    <p>
-        FootballConnect provides a central platform for football managers and players
-        to manage clubs, record match results and view performance statistics.
-    </p>
-    <a href="/login" class="fc-button">Sign in to get started</a>
-</section>
+@if (_isLoading)
+{
+    <div class="content-card loading-state" role="status">
+        <div class="fc-spinner" aria-hidden="true"></div>
+        <p>Loading football data…</p>
+    </div>
+}
+else if (_error is not null)
+{
+    <div class="content-card">
+        <div class="auth-error" role="alert">@_error</div>
+        <button type="button" class="fc-button" @onclick="LoadDashboardAsync">Try again</button>
+    </div>
+}
+else if (_dashboard is { } dashboard)
+{
+    <div class="dashboard-grid">
+        @foreach (var (label, value, caption) in new[]
+        {
+            ("Total Clubs", dashboard.TotalClubs, "Registered football clubs"),
+            ("Total Players", dashboard.TotalPlayers, "Registered football players"),
+            ("Total Matches", dashboard.TotalMatches, "Scheduled and recorded matches"),
+            ("Goals Scored", dashboard.TotalGoals, "Recorded football goals")
+        })
+        {
+            <div class="stat-card">
+                <div class="stat-label">@label</div>
+                <div class="stat-value">@value</div>
+                <div class="stat-caption">@caption</div>
+            </div>
+        }
+    </div>
 
-<section class="content-card">
-    <h2>League Standings</h2>
-    <p class="text-muted">Sign in to view the latest league standings.</p>
-</section>
+    <div class="match-summary-grid">
+        <div class="summary-card">
+            <span class="status-dot completed-dot" aria-hidden="true"></span>
+            Completed matches <strong>@dashboard.CompletedMatches</strong>
+        </div>
+        <div class="summary-card">
+            <span class="status-dot scheduled-dot" aria-hidden="true"></span>
+            Scheduled matches <strong>@dashboard.UpcomingMatches</strong>
+        </div>
+        <div class="summary-card">
+            <span class="status-dot live-dot" aria-hidden="true"></span>
+            Live matches <strong>@dashboard.LiveMatches</strong>
+        </div>
+    </div>
 
-<section class="content-card">
-    <h2>Top Goalscorers</h2>
-    <p class="text-muted">Sign in to view player performance statistics.</p>
-</section>
+    <div class="dashboard-content-grid">
+        <section class="content-card">
+            <div class="section-header">
+                <h2 id="standings-heading">League standings</h2>
+                <a href="/league-table" class="view-link">View full table</a>
+            </div>
+
+            @if (dashboard.LeagueTable.Count == 0)
+            {
+                <p class="empty-state">No clubs have been registered yet.</p>
+            }
+            else
+            {
+                <div class="table-container">
+                    <table class="fc-table" aria-labelledby="standings-heading">
+                        <thead>
+                            <tr>
+                                <th scope="col" aria-label="Position">#</th>
+                                <th scope="col">Club</th>
+                                <th scope="col" aria-label="Played">P</th>
+                                <th scope="col" aria-label="Wins">W</th>
+                                <th scope="col" aria-label="Draws">D</th>
+                                <th scope="col" aria-label="Losses">L</th>
+                                <th scope="col" aria-label="Goal difference">GD</th>
+                                <th scope="col" aria-label="Points">Pts</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var club in dashboard.LeagueTable)
+                            {
+                                <tr @key="club.ClubId">
+                                    <td>@club.Position</td>
+                                    <td class="club-name">@club.ClubName</td>
+                                    <td>@club.MatchesPlayed</td>
+                                    <td>@club.Wins</td>
+                                    <td>@club.Draws</td>
+                                    <td>@club.Losses</td>
+                                    <td>@club.GoalDifference.ToString("+0;-0;0")</td>
+                                    <td class="points-value">@club.Points</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section class="content-card">
+            <div class="section-header">
+                <h2>Top goalscorers</h2>
+                <a href="/top-scorers" class="view-link">View all</a>
+            </div>
+
+            @if (dashboard.TopScorers.Count == 0)
+            {
+                <p class="empty-state">No goals from completed matches have been recorded yet.</p>
+            }
+            else
+            {
+                var highestGoals = dashboard.TopScorers.Max(player => player.TotalGoals);
+                @foreach (var player in dashboard.TopScorers)
+                {
+                    var percentage = highestGoals > 0 ? 100.0 * player.TotalGoals / highestGoals : 0;
+                    <div class="scorer-item" @key="player.PlayerId">
+                        <div class="scorer-details">
+                            <div>
+                                <div class="scorer-name">@player.PlayerName</div>
+                                <div class="scorer-club">@player.ClubName</div>
+                            </div>
+                            <strong>@player.TotalGoals</strong>
+                        </div>
+                        <div class="scorer-progress" aria-hidden="true">
+                            <div class="scorer-progress-fill" style="width: @(percentage.ToString("0.##", CultureInfo.InvariantCulture))%"></div>
+                        </div>
+                    </div>
+                }
+            }
+        </section>
+    </div>
+
+    <section class="content-card">
+        <div class="section-header">
+            <h2>Latest result</h2>
+            <a href="/matches" class="view-link">All results</a>
+        </div>
+
+        @if (dashboard.LatestResult is { } match)
+        {
+            <div class="latest-result">
+                <div class="result-status">FULL TIME</div>
+                <div class="scoreboard">
+                    <div class="scoreboard-team">@match.HomeClubName</div>
+                    <div class="scoreboard-score">@match.HomeScore – @match.AwayScore</div>
+                    <div class="scoreboard-team">@match.AwayClubName</div>
+                </div>
+                <div class="result-information">@match.Venue · @match.MatchDate.ToString("dd MMM yyyy")</div>
+            </div>
+        }
+        else
+        {
+            <p class="empty-state">No completed matches are available.</p>
+        }
+    </section>
+
+    <p class="dashboard-updated">Last updated @(_lastUpdated.ToString("HH:mm:ss"))</p>
+}
+
+@code {
+    private DashboardDto? _dashboard;
+    private bool _isLoading;
+    private string? _error;
+    private DateTime _lastUpdated;
+
+    protected override Task OnInitializedAsync() => LoadDashboardAsync();
+
+    private async Task LoadDashboardAsync()
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            _dashboard = await DashboardService.GetDashboardAsync();
+            _lastUpdated = DateTime.Now;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _error = "Your session has expired. Please sign in again.";
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            _error = "Your session has expired. Please sign in again.";
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Unable to retrieve football data. Please check that the API is running.";
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "The request timed out. Please try again.";
+        }
+        catch (JsonException)
+        {
+            _error = "The API returned an unexpected response.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}
