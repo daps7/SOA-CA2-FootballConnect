@@ -1,0 +1,195 @@
+@page "/top-scorers"
+@attribute [Authorize]
+@using System.Net
+@using System.Text.Json
+@inject StatisticsService StatisticsService
+
+<PageTitle>Top Goalscorers | FootballConnect</PageTitle>
+
+<div class="dashboard-header">
+    <div>
+        <h1>Top Goalscorers</h1>
+        <p class="page-description">See who has scored the most goals in completed matches.</p>
+    </div>
+    <button type="button" class="fc-secondary-button" disabled="@_isLoading" @onclick="LoadAsync">Refresh</button>
+</div>
+
+@if (_error is not null)
+{
+    <div class="auth-error" role="alert">@_error</div>
+}
+
+@if (!_isLoading && _error is null && _scorers.Count > 0)
+{
+    var leader = _scorers[0];
+    <section class="top-scorer-hero">
+        <div>
+            <p class="top-scorer-label">Leading goalscorer</p>
+            <h2>@leader.PlayerName</h2>
+            <p>@leader.ClubName · @leader.Position</p>
+        </div>
+        <div class="top-scorer-total">
+            <strong>@leader.TotalGoals</strong>
+            <span>@(leader.TotalGoals == 1 ? "Goal" : "Goals")</span>
+        </div>
+    </section>
+}
+
+<section class="content-card" aria-label="Goalscorer filters">
+    <div class="player-toolbar">
+        <input class="fc-input search-input" type="search" aria-label="Search goalscorers"
+               placeholder="Search players or clubs…" @bind="_search" @bind:event="oninput" />
+        <select class="fc-input filter-select" aria-label="Number of goalscorers"
+                disabled="@_isLoading" @bind="_limit" @bind:after="LoadAsync">
+            <option value="5">Top 5</option>
+            <option value="10">Top 10</option>
+            <option value="20">Top 20</option>
+            <option value="50">Top 50</option>
+        </select>
+    </div>
+</section>
+
+@if (_isLoading)
+{
+    <div class="content-card loading-state" role="status">
+        <div class="fc-spinner" aria-hidden="true"></div>
+        <p>Loading goalscorer statistics…</p>
+    </div>
+}
+else if (_error is null)
+{
+    var search = _search.Trim();
+    var visible = _scorers.Select((player, index) => (Player: player, Rank: index + 1))
+        .Where(entry => entry.Player.PlayerName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                        entry.Player.ClubName.Contains(search, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    <section class="content-card">
+        <h2 id="scorer-rankings-heading">Goalscorer rankings</h2>
+        @if (_scorers.Count == 0)
+        {
+            <p class="empty-state">No goals from completed matches have been recorded yet.</p>
+        }
+        else if (visible.Count == 0)
+        {
+            <p class="empty-state">No matching goalscorers found.</p>
+        }
+        else
+        {
+            <p class="record-count">@(visible.Count == 1 ? "1 player found" : $"{visible.Count} players found")</p>
+            <div class="table-container">
+                <table class="fc-table statistics-table scorers-table" aria-labelledby="scorer-rankings-heading">
+                    <thead>
+                        <tr>
+                            <th scope="col">Rank</th>
+                            <th scope="col">Player</th>
+                            <th scope="col">Current club</th>
+                            <th scope="col">Position</th>
+                            <th scope="col">Matches scored in</th>
+                            <th scope="col">Goals</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var (player, rank) in visible)
+                        {
+                            <tr @key="player.PlayerId">
+                                <td class="league-position">@rank</td>
+                                <th scope="row">
+                                    <div class="club-cell">
+                                        <span class="player-avatar" aria-hidden="true">@Initials(player.PlayerName)</span>
+                                        @player.PlayerName
+                                    </div>
+                                </th>
+                                <td>@player.ClubName</td>
+                                <td>@player.Position</td>
+                                <td>@player.MatchesScoredIn</td>
+                                <td class="league-points">@player.TotalGoals</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    @if (_scorers.Count > 0)
+    {
+        <section class="content-card">
+            <h2>Goalscoring comparison</h2>
+            @foreach (var player in _scorers.Take(5))
+            {
+                <div class="scorer-item" @key="player.PlayerId">
+                    <div class="scorer-details">
+                        <div>
+                            <div class="scorer-name">@player.PlayerName</div>
+                            <div class="scorer-club">@player.ClubName</div>
+                        </div>
+                        <strong>@player.TotalGoals</strong>
+                    </div>
+                    <div class="scorer-progress" aria-hidden="true">
+                        <div class="scorer-progress-fill" style="@BarStyle(player.TotalGoals)"></div>
+                    </div>
+                </div>
+            }
+        </section>
+    }
+}
+
+@code {
+    private List<PlayerStatisticsDto> _scorers = [];
+    private string _search = string.Empty;
+    private int _limit = 10;
+    private bool _isLoading;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            _scorers = await StatisticsService.GetTopScorersAsync(_limit);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _error = "Your session has expired. Please sign in again.";
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            _error = "Your session has expired. Please sign in again.";
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Unable to retrieve goalscorer statistics. Try refreshing.";
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "The request timed out. Please try again.";
+        }
+        catch (JsonException)
+        {
+            _error = "The API returned an unexpected response.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static string Initials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2).Select(word => char.ToUpperInvariant(word[0])));
+
+    private string BarStyle(int goals)
+    {
+        var highest = _scorers[0].TotalGoals;
+        return FormattableString.Invariant($"width: {(highest > 0 ? 100.0 * goals / highest : 0):0.##}%");
+    }
+}

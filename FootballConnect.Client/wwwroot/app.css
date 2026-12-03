@@ -1010,3 +1010,87 @@ h1 {
     .goal-team-label { display: none; }
     .match-control-actions button { width: 100%; }
 }
+
+/* Statistics pages */
+
+.statistics-table th,
+.statistics-table td {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.statistics-table tbody th {
+    padding: 15px 10px;
+    background: transparent;
+    border-bottom: 1px solid #eef2f6;
+    color: var(--text);
+    font-size: inherit;
+    font-weight: 600;
+}
+
+.statistics-table tbody tr:last-child th { border-bottom: none; }
+
+.league-table thead th:not(:nth-child(2)),
+.league-table td { text-align: center; }
+
+.league-position { font-weight: 700; color: #475569; }
+.league-points { font-size: 16px; font-weight: 800; color: var(--text); }
+
+.your-club-row { background: #f0fdf4; }
+.statistics-table .your-club-row:hover { background: #dcfce7; }
+.your-club-label { display: block; color: var(--primary-dark); font-size: 11px; }
+.positive-stat { color: var(--primary-dark); font-weight: 600; }
+.negative-stat { color: #b91c1c; font-weight: 600; }
+
+.table-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    padding-top: 16px;
+    margin-top: 10px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.top-scorer-hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 30px;
+    margin-bottom: 24px;
+    border-radius: 14px;
+    background: var(--navy);
+    color: white;
+}
+
+.top-scorer-hero p { color: #cbd5e1; margin: 0; font-size: 14px; }
+
+.top-scorer-hero .top-scorer-label {
+    color: #86efac;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.top-scorer-hero h2 { margin: 8px 0; font-size: 28px; overflow-wrap: anywhere; }
+
+.top-scorer-total {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 100px;
+}
+
+.top-scorer-total strong { color: #86efac; font-size: 56px; line-height: 1.2; }
+.top-scorer-total span { color: #cbd5e1; font-size: 14px; }
+
+@media (max-width: 768px) {
+    .statistics-table { font-size: 12px; }
+    .statistics-table th,
+    .statistics-table td { padding: 12px 10px; }
+    .top-scorer-hero { padding: 20px; }
+    .top-scorer-hero h2 { font-size: 21px; }
+    .top-scorer-total { min-width: 65px; }
+    .top-scorer-total strong { font-size: 40px; }
+}

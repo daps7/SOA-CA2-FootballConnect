@@ -1,0 +1,172 @@
+@page "/league-table"
+@attribute [Authorize]
+@using System.Net
+@using System.Text.Json
+@inject StatisticsService StatisticsService
+@inject CustomAuthenticationStateProvider AuthState
+
+<PageTitle>League Table | FootballConnect</PageTitle>
+
+<div class="dashboard-header">
+    <div>
+        <h1>League Table</h1>
+        <p class="page-description">Standings calculated from completed matches.</p>
+    </div>
+    <button type="button" class="fc-secondary-button" disabled="@_isLoading" @onclick="LoadAsync">Refresh</button>
+</div>
+
+@if (_error is not null)
+{
+    <div class="auth-error" role="alert">@_error</div>
+}
+
+@if (_isLoading)
+{
+    <div class="content-card loading-state" role="status">
+        <div class="fc-spinner" aria-hidden="true"></div>
+        <p>Loading league table…</p>
+    </div>
+}
+else if (_error is null)
+{
+    <div class="match-detail-grid">
+        <div class="stat-card">
+            <div class="stat-label">Total clubs</div>
+            <div class="stat-value">@_table.Count</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Completed matches</div>
+            <div class="stat-value">@(_table.Sum(club => club.MatchesPlayed) / 2)</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Goals scored</div>
+            <div class="stat-value">@_table.Sum(club => club.GoalsFor)</div>
+        </div>
+    </div>
+
+    <section class="content-card">
+        <h2 id="league-standings-heading">League standings</h2>
+
+        @if (_table.Count == 0)
+        {
+            <p class="empty-state">No clubs are currently registered.</p>
+        }
+        else
+        {
+            <div class="table-container">
+                <table class="fc-table statistics-table league-table" aria-labelledby="league-standings-heading">
+                    <thead>
+                        <tr>
+                            <th scope="col">Pos</th>
+                            <th scope="col">Club</th>
+                            <th scope="col" title="Matches played">P</th>
+                            <th scope="col" title="Wins">W</th>
+                            <th scope="col" title="Draws">D</th>
+                            <th scope="col" title="Losses">L</th>
+                            <th scope="col" title="Goals for">GF</th>
+                            <th scope="col" title="Goals against">GA</th>
+                            <th scope="col" title="Goal difference">GD</th>
+                            <th scope="col" title="Points">Pts</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var club in _table)
+                        {
+                            var isMyClub = AuthState.CurrentUser?.ClubId == club.ClubId;
+                            <tr @key="club.ClubId" class="@(isMyClub ? "your-club-row" : null)">
+                                <td class="league-position">@club.Position</td>
+                                <th scope="row">
+                                    <div class="club-cell">
+                                        <span class="club-avatar" aria-hidden="true">@Initials(club.ClubName)</span>
+                                        <div>
+                                            @club.ClubName
+                                            @if (isMyClub)
+                                            {
+                                                <small class="your-club-label">Your club</small>
+                                            }
+                                        </div>
+                                    </div>
+                                </th>
+                                <td>@club.MatchesPlayed</td>
+                                <td>@club.Wins</td>
+                                <td>@club.Draws</td>
+                                <td>@club.Losses</td>
+                                <td>@club.GoalsFor</td>
+                                <td>@club.GoalsAgainst</td>
+                                <td class="@GoalDifferenceClass(club.GoalDifference)">@club.GoalDifference.ToString("+0;-0;0")</td>
+                                <td class="league-points">@club.Points</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="table-legend">
+                <span>P · Played</span><span>W · Wins</span><span>D · Draws</span><span>L · Losses</span>
+                <span>GF · Goals for</span><span>GA · Goals against</span><span>GD · Goal difference</span><span>Pts · Points</span>
+            </div>
+        }
+    </section>
+
+    <section class="content-card">
+        <h2>How standings are calculated</h2>
+        <p>Wins earn 3 points, draws earn 1, and losses earn 0. Ties on points are decided by goal difference, then goals scored.</p>
+    </section>
+}
+
+@code {
+    private List<LeagueTableEntryDto> _table = [];
+    private bool _isLoading;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            _table = await StatisticsService.GetLeagueTableAsync();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _error = "Your session has expired. Please sign in again.";
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            _error = "Your session has expired. Please sign in again.";
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Unable to retrieve league standings. Try refreshing.";
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "The request timed out. Please try again.";
+        }
+        catch (JsonException)
+        {
+            _error = "The API returned an unexpected response.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static string Initials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2).Select(word => char.ToUpperInvariant(word[0])));
+
+    private static string? GoalDifferenceClass(int difference) => difference switch
+    {
+        > 0 => "positive-stat",
+        < 0 => "negative-stat",
+        _ => null
+    };
+}
