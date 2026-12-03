@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("FootballConnect")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+067430cba60f56c1451984d28f09b26456aaf139")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+29090a74a330b5b0ba74cf2426df06c6bdfea626")]
 [assembly: System.Reflection.AssemblyProductAttribute("FootballConnect")]
 [assembly: System.Reflection.AssemblyTitleAttribute("FootballConnect")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

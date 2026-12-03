@@ -1,0 +1,350 @@
+@page "/clubs"
+@attribute [Authorize]
+@using System.Net
+@using System.Text.Json
+@inject ClubService ClubService
+@inject CustomAuthenticationStateProvider AuthState
+
+<PageTitle>Clubs | FootballConnect</PageTitle>
+
+<div class="dashboard-header">
+    <div>
+        <h1>Clubs</h1>
+        <p class="page-description">View and manage registered football clubs.</p>
+    </div>
+    @if (IsAdmin)
+    {
+        <button type="button" class="fc-button" @onclick="OpenCreateForm" disabled="@IsBusy">+ Add club</button>
+    }
+</div>
+
+@if (_success is not null)
+{
+    <div class="fc-success" role="status">@_success</div>
+}
+@if (_loadError is not null)
+{
+    <div class="auth-error" role="alert">@_loadError</div>
+}
+
+<section class="content-card" aria-label="Registered clubs">
+    <div class="management-toolbar">
+        <input class="fc-input search-input" type="search" aria-label="Search clubs"
+               placeholder="Search clubs or locations…" @bind="_search" @bind:event="oninput" />
+        <button type="button" class="fc-secondary-button" @onclick="RefreshAsync" disabled="@IsBusy">Refresh</button>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="loading-state" role="status">
+            <div class="fc-spinner" aria-hidden="true"></div>
+            <p>Loading clubs…</p>
+        </div>
+    }
+    else if (_hasLoaded)
+    {
+        var filtered = GetFilteredClubs();
+        @if (filtered.Count == 0)
+        {
+            <p class="empty-state">No clubs found.</p>
+        }
+        else
+        {
+            <p class="record-count">@(filtered.Count == 1 ? "1 club found" : $"{filtered.Count} clubs found")</p>
+            <div class="table-container">
+                <table class="fc-table" aria-label="Clubs">
+                    <thead>
+                        <tr>
+                            <th scope="col">ID</th>
+                            <th scope="col">Club name</th>
+                            <th scope="col">Location</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var club in filtered)
+                        {
+                            <tr @key="club.ClubId">
+                                <td>@club.ClubId</td>
+                                <td>
+                                    <div class="club-cell">
+                                        <span class="club-avatar" aria-hidden="true">@GetClubInitials(club.Name)</span>
+                                        <strong>@club.Name</strong>
+                                    </div>
+                                </td>
+                                <td>@club.Location</td>
+                                <td>
+                                    <div class="table-actions">
+                                        @if (CanEditClub(club))
+                                        {
+                                            <button type="button" class="fc-edit-button" disabled="@IsBusy"
+                                                    aria-label="@($"Edit {club.Name}")" @onclick="() => OpenEditForm(club)">Edit</button>
+                                        }
+                                        else
+                                        {
+                                            <span class="read-only-label">Read only</span>
+                                        }
+
+                                        @if (IsAdmin)
+                                        {
+                                            <button type="button" class="fc-delete-button" disabled="@IsBusy"
+                                                    aria-label="@($"Delete {club.Name}")" @onclick="() => OpenDeleteConfirmation(club)">Delete</button>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</section>
+
+@if (_form is not null || _clubToDelete is not null)
+{
+    <div class="fc-modal-overlay">
+        <section class="fc-modal" role="dialog" aria-modal="true" aria-labelledby="club-dialog-title">
+            <div class="modal-header">
+                <h2 id="club-dialog-title">@(_clubToDelete is not null ? "Delete club" : _clubToEdit is not null ? "Edit club" : "Add new club")</h2>
+                <button type="button" class="modal-close" aria-label="Close dialog"
+                        disabled="@_isSaving" @onclick="CloseDialog">×</button>
+            </div>
+
+            @if (_dialogError is not null)
+            {
+                <div class="auth-error" role="alert">@_dialogError</div>
+            }
+
+            @if (_form is { } form)
+            {
+                <EditForm Model="form" OnValidSubmit="SaveClubAsync" FormName="ClubForm">
+                    <DataAnnotationsValidator />
+
+                    <div class="form-group">
+                        <label for="clubName">Club name</label>
+                        <InputText id="clubName" class="fc-input" @bind-Value="form.Name" />
+                        <ValidationMessage For="@(() => form.Name)" />
+                    </div>
+                    <div class="form-group">
+                        <label for="clubLocation">Location</label>
+                        <InputText id="clubLocation" class="fc-input" @bind-Value="form.Location" />
+                        <ValidationMessage For="@(() => form.Location)" />
+                    </div>
+                    <div class="modal-actions">
+                        <button type="button" class="fc-secondary-button" disabled="@_isSaving" @onclick="CloseDialog">Cancel</button>
+                        <button type="submit" class="fc-button" disabled="@_isSaving">@(_isSaving ? "Saving…" : "Save club")</button>
+                    </div>
+                </EditForm>
+            }
+            else if (_clubToDelete is { } club)
+            {
+                <p>Are you sure you want to delete <strong>@club.Name</strong>?</p>
+                <p class="delete-warning">This action cannot be undone. Clubs with associated records cannot be deleted.</p>
+                <div class="modal-actions">
+                    <button type="button" class="fc-secondary-button" disabled="@_isSaving" @onclick="CloseDialog">Cancel</button>
+                    <button type="button" class="fc-danger-button" disabled="@_isSaving" @onclick="DeleteClubAsync">
+                        @(_isSaving ? "Deleting…" : "Delete club")
+                    </button>
+                </div>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    private List<ClubDto> _clubs = [];
+    private CreateClubDto? _form;
+    private ClubDto? _clubToEdit;
+    private ClubDto? _clubToDelete;
+    private string _search = string.Empty;
+    private string? _success;
+    private string? _loadError;
+    private string? _dialogError;
+    private bool _hasLoaded;
+    private bool _isLoading;
+    private bool _isSaving;
+
+    private bool IsBusy => _isLoading || _isSaving;
+    private bool IsAdmin => AuthState.CurrentUser?.Roles.Contains("Admin") == true;
+
+    protected override Task OnInitializedAsync() => LoadClubsAsync();
+
+    private bool CanEditClub(ClubDto club)
+    {
+        return IsAdmin || (AuthState.CurrentUser is { } user &&
+            user.Roles.Contains("Manager") && user.ClubId == club.ClubId);
+    }
+
+    private List<ClubDto> GetFilteredClubs()
+    {
+        var search = _search.Trim();
+        return _clubs
+            .Where(club => club.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                club.Location.Contains(search, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(club => club.Name)
+            .ThenBy(club => club.ClubId)
+            .ToList();
+    }
+
+    private Task RefreshAsync() => IsBusy ? Task.CompletedTask : LoadClubsAsync();
+
+    private async Task LoadClubsAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        try
+        {
+            _clubs = await ClubService.GetAllAsync();
+            _hasLoaded = true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _loadError = GetApiError(HttpStatusCode.Unauthorized);
+        }
+        catch (HttpRequestException ex)
+        {
+            _loadError = ex.StatusCode is { } status
+                ? GetApiError(status) : "Unable to connect to the FootballConnect API.";
+        }
+        catch (OperationCanceledException)
+        {
+            _loadError = "The request timed out. Please try again.";
+        }
+        catch (JsonException)
+        {
+            _loadError = "The API returned an unexpected response.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenCreateForm()
+    {
+        if (!IsBusy && IsAdmin)
+        {
+            OpenForm(null);
+        }
+    }
+
+    private void OpenEditForm(ClubDto club)
+    {
+        if (!IsBusy && CanEditClub(club))
+        {
+            OpenForm(club);
+        }
+    }
+
+    private void OpenForm(ClubDto? club)
+    {
+        CloseDialog();
+        _success = null;
+        _clubToEdit = club;
+        _form = new CreateClubDto { Name = club?.Name ?? string.Empty, Location = club?.Location ?? string.Empty };
+    }
+
+    private void OpenDeleteConfirmation(ClubDto club)
+    {
+        if (IsBusy || !IsAdmin)
+        {
+            return;
+        }
+
+        CloseDialog();
+        _success = null;
+        _clubToDelete = club;
+    }
+
+    private void CloseDialog()
+    {
+        _form = null;
+        _clubToEdit = null;
+        _clubToDelete = null;
+        _dialogError = null;
+    }
+
+    private Task SaveClubAsync()
+    {
+        if (_form is not { } form || IsBusy)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (_clubToEdit is { } club && CanEditClub(club))
+        {
+            return SubmitAsync(() => ClubService.UpdateAsync(club.ClubId, new UpdateClubDto
+            {
+                Name = form.Name.Trim(),
+                Location = form.Location.Trim()
+            }), "Club updated successfully.");
+        }
+
+        if (_clubToEdit is null && IsAdmin)
+        {
+            return SubmitAsync(() => ClubService.CreateAsync(form), "Club created successfully.");
+        }
+
+        _dialogError = GetApiError(HttpStatusCode.Forbidden);
+        return Task.CompletedTask;
+    }
+
+    private Task DeleteClubAsync()
+    {
+        return !IsBusy && IsAdmin && _clubToDelete is { } club
+            ? SubmitAsync(() => ClubService.DeleteAsync(club.ClubId), "Club deleted successfully.")
+            : Task.CompletedTask;
+    }
+
+    private async Task SubmitAsync(Func<Task<HttpResponseMessage>> send, string success)
+    {
+        _isSaving = true;
+        _dialogError = null;
+        try
+        {
+            using var response = await send();
+            if (!response.IsSuccessStatusCode)
+            {
+                _dialogError = GetApiError(response.StatusCode);
+                return;
+            }
+
+            CloseDialog();
+            _success = success;
+            await LoadClubsAsync();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _dialogError = GetApiError(HttpStatusCode.Unauthorized);
+        }
+        catch (HttpRequestException)
+        {
+            _dialogError = "Unable to connect to the FootballConnect API.";
+        }
+        catch (OperationCanceledException)
+        {
+            _dialogError = "The request timed out. Check the club list before retrying.";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private static string GetApiError(HttpStatusCode status) => status switch
+    {
+        HttpStatusCode.BadRequest => "Invalid club information.",
+        HttpStatusCode.Unauthorized => "Your session has expired. Please sign in again.",
+        HttpStatusCode.Forbidden => "You do not have permission to perform this action.",
+        HttpStatusCode.NotFound => "The requested club could not be found.",
+        HttpStatusCode.Conflict => "Cannot delete a club with associated records.",
+        _ => "An unexpected API error occurred."
+    };
+
+    private static string GetClubInitials(string name)
+    {
+        return string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2).Select(word => char.ToUpperInvariant(word[0])));
+    }
+}

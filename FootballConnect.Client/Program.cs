@@ -17,6 +17,7 @@ builder.Services.AddScoped<AuthenticationStateProvider>(services =>
 builder.Services.AddScoped<AuthenticationService>();
 builder.Services.AddScoped<ApiService>();
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<ClubService>();
 
 builder.Services.AddHttpClient("FootballConnectApi", client =>
 {
