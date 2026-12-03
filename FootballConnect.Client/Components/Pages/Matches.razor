@@ -115,18 +115,21 @@ else if (_hasLoaded)
                         </div>
                     </div>
                     <div class="fixture-venue">@match.Venue</div>
-                    @if (CanManageMatch(match))
-                    {
-                        <div class="fixture-footer table-actions">
-                            <button type="button" class="fc-edit-button" disabled="@IsBusy"
-                                    aria-label="@($"Edit {DescribeFixture(match)}")" @onclick="() => OpenEditForm(match)">Edit</button>
-                            @if (CanDeleteMatch(match))
-                            {
-                                <button type="button" class="fc-delete-button" disabled="@IsBusy"
-                                        aria-label="@($"Delete {DescribeFixture(match)}")" @onclick="() => OpenDeleteConfirmation(match)">Delete</button>
-                            }
-                        </div>
-                    }
+                    <div class="fixture-footer">
+                        <a class="view-link" href="@($"/matches/{match.MatchId}")">View match details</a>
+                        @if (CanManageMatch(match))
+                        {
+                            <div class="table-actions">
+                                <button type="button" class="fc-edit-button" disabled="@IsBusy"
+                                        aria-label="@($"Edit {DescribeFixture(match)}")" @onclick="() => OpenEditForm(match)">Edit</button>
+                                @if (CanDeleteMatch(match))
+                                {
+                                    <button type="button" class="fc-delete-button" disabled="@IsBusy"
+                                            aria-label="@($"Delete {DescribeFixture(match)}")" @onclick="() => OpenDeleteConfirmation(match)">Delete</button>
+                                }
+                            </div>
+                        }
+                    </div>
                 </article>
             }
         </div>

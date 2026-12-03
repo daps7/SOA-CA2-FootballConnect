@@ -1,0 +1,541 @@
+@page "/matches/{MatchId:int}"
+@attribute [Authorize]
+@using System.Net
+@using System.Text.Json
+@inject MatchService MatchService
+@inject PlayerService PlayerService
+@inject GoalService GoalService
+@inject CustomAuthenticationStateProvider AuthState
+
+<PageTitle>Match Details | FootballConnect</PageTitle>
+
+<a href="/matches" class="view-link">‹ Back to fixtures</a>
+<div class="dashboard-header">
+    <h1>Match Details</h1>
+    <button type="button" class="fc-secondary-button" disabled="@IsBusy" @onclick="LoadAsync">Refresh</button>
+</div>
+
+@if (_success is not null)
+{
+    <div class="fc-success" role="status">@_success</div>
+}
+@if (_loadError is not null)
+{
+    <div class="auth-error" role="alert">@_loadError</div>
+}
+
+@if (_isLoading)
+{
+    <div class="content-card loading-state" role="status">
+        <div class="fc-spinner" aria-hidden="true"></div>
+        <p>Loading match details…</p>
+    </div>
+}
+else if (_match is { } match)
+{
+    <section class="match-hero" aria-label="Scoreboard">
+        <div class="match-hero-status">
+            <span class="match-status @StatusClass(match.Status)">@StatusText(match.Status)</span>
+        </div>
+        <div class="match-hero-scoreboard">
+            <div class="match-hero-team">
+                <div class="match-hero-avatar" aria-hidden="true">@Initials(match.HomeClubName)</div>
+                <h2>@match.HomeClubName</h2>
+                <span>Home</span>
+            </div>
+            <div class="match-hero-score">@Score(match)</div>
+            <div class="match-hero-team">
+                <div class="match-hero-avatar" aria-hidden="true">@Initials(match.AwayClubName)</div>
+                <h2>@match.AwayClubName</h2>
+                <span>Away</span>
+            </div>
+        </div>
+        <p class="match-hero-info">@match.Venue · @match.MatchDate.ToString("dd MMMM yyyy · HH:mm")</p>
+    </section>
+
+    @if (CanManage(match) && match.Status is (MatchStatus.Scheduled or MatchStatus.InProgress))
+    {
+        <section class="content-card">
+            <h2>Match controls</h2>
+            <div class="match-control-actions">
+                @if (match.Status == MatchStatus.Scheduled)
+                {
+                    <button type="button" class="fc-button" disabled="@IsBusy"
+                            @onclick="() => ConfirmStatus(MatchStatus.InProgress)">Start match</button>
+                }
+                else
+                {
+                    <button type="button" class="fc-button" disabled="@IsBusy" @onclick="() => OpenGoalForm(null)">+ Record goal</button>
+                    <button type="button" class="fc-secondary-button" disabled="@IsBusy"
+                            @onclick="() => ConfirmStatus(MatchStatus.Completed)">Complete match</button>
+                }
+                <button type="button" class="fc-danger-button" disabled="@IsBusy"
+                        @onclick="() => ConfirmStatus(MatchStatus.Cancelled)">Cancel match</button>
+            </div>
+        </section>
+    }
+
+    <div class="match-detail-grid">
+        <div class="stat-card">
+            <div class="stat-label">Total goals</div>
+            <div class="stat-value">@_goals.Count</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">First half goals</div>
+            <div class="stat-value">@_goals.Count(goal => goal.Minute <= 45)</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Second half goals</div>
+            <div class="stat-value">@_goals.Count(goal => goal.Minute > 45)</div>
+        </div>
+    </div>
+
+    <section class="content-card">
+        <h2>Match timeline</h2>
+        @if (_goals.Count == 0)
+        {
+            <p class="empty-state">No goals have been recorded.</p>
+        }
+        else
+        {
+            <ol class="goal-timeline">
+                @foreach (var goal in _goals)
+                {
+                    <li class="goal-event" @key="goal.GoalId">
+                        <span class="goal-minute">@GoalTime(goal)</span>
+                        <span class="goal-event-icon" aria-hidden="true">⚽</span>
+                        <div class="goal-event-details">
+                            <strong>@goal.PlayerName</strong>
+                            <span>@goal.ClubName</span>
+                        </div>
+                        <span class="goal-team-label">@(goal.ClubId == match.HomeClubId ? "Home" : "Away")</span>
+                        @if (CanManage(match))
+                        {
+                            <div class="table-actions">
+                                <button type="button" class="fc-edit-button" disabled="@IsBusy"
+                                        aria-label="@($"Edit goal by {goal.PlayerName} at {GoalTime(goal)}")"
+                                        @onclick="() => OpenGoalForm(goal)">Edit</button>
+                                <button type="button" class="fc-delete-button" disabled="@IsBusy"
+                                        aria-label="@($"Delete goal by {goal.PlayerName} at {GoalTime(goal)}")"
+                                        @onclick="() => ConfirmGoalDeletion(goal)">Delete</button>
+                            </div>
+                        }
+                    </li>
+                }
+            </ol>
+        }
+    </section>
+}
+
+@if (_form is not null || _goalToDelete is not null || _pendingStatus is not null)
+{
+    <div class="fc-modal-overlay">
+        <section class="fc-modal" role="dialog" aria-modal="true" aria-labelledby="match-dialog-title">
+            <div class="modal-header">
+                <h2 id="match-dialog-title">@DialogTitle</h2>
+                <button type="button" class="modal-close" aria-label="Close dialog"
+                        disabled="@_isSaving" @onclick="CloseDialog">×</button>
+            </div>
+
+            @if (_dialogError is not null)
+            {
+                <div class="auth-error" role="alert">@_dialogError</div>
+            }
+
+            @if (_form is { } form)
+            {
+                <EditForm Model="form" OnValidSubmit="SaveGoalAsync" FormName="GoalForm">
+                    <DataAnnotationsValidator />
+
+                    <div class="form-group">
+                        <label for="goalscorer">Goalscorer</label>
+                        <InputSelect id="goalscorer" class="fc-input" @bind-Value="form.PlayerId">
+                            <option value="0">Select goalscorer</option>
+                            @foreach (var group in AvailableScorers().GroupBy(player => player.ClubName))
+                            {
+                                <optgroup label="@group.Key">
+                                    @foreach (var player in group)
+                                    {
+                                        <option value="@player.PlayerId">@player.FirstName @player.LastName</option>
+                                    }
+                                </optgroup>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => form.PlayerId)" />
+                    </div>
+                    <div class="form-group">
+                        <label for="goalMinute">Goal minute</label>
+                        <InputNumber id="goalMinute" class="fc-input" min="1" max="90" @bind-Value="form.Minute" />
+                        <ValidationMessage For="@(() => form.Minute)" />
+                    </div>
+                    <div class="form-group">
+                        <label for="stoppageTime">Stoppage time</label>
+                        <InputNumber id="stoppageTime" class="fc-input" min="0" @bind-Value="form.StoppageTime" />
+                        <ValidationMessage For="@(() => form.StoppageTime)" />
+                        <small class="password-hint">Stoppage time can only be added at minute 45 or 90.</small>
+                    </div>
+                    <div class="modal-actions">
+                        <button type="button" class="fc-secondary-button" disabled="@_isSaving" @onclick="CloseDialog">Cancel</button>
+                        <button type="submit" class="fc-button" disabled="@_isSaving">@(_isSaving ? "Saving…" : "Save goal")</button>
+                    </div>
+                </EditForm>
+            }
+            else
+            {
+                @if (_goalToDelete is { } goal)
+                {
+                    <p>Delete the goal scored by <strong>@goal.PlayerName</strong> at @GoalTime(goal)?</p>
+                    <p class="delete-warning">The match score and associated statistics will be recalculated.</p>
+                }
+                else if (_pendingStatus == MatchStatus.Cancelled)
+                {
+                    <p class="delete-warning">Cancelled matches cannot be restarted and are excluded from league statistics.</p>
+                }
+                else if (_pendingStatus == MatchStatus.Completed)
+                {
+                    <p>The current score will become the completed match result.</p>
+                }
+                else
+                {
+                    <p>Start this fixture so goals can be recorded?</p>
+                }
+
+                <div class="modal-actions">
+                    <button type="button" class="fc-secondary-button" disabled="@_isSaving" @onclick="CloseDialog">Go back</button>
+                    <button type="button" class="@(_goalToDelete is not null || _pendingStatus == MatchStatus.Cancelled ? "fc-danger-button" : "fc-button")"
+                            disabled="@_isSaving" @onclick="ConfirmAsync">@(_isSaving ? "Updating…" : DialogTitle)</button>
+                </div>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public int MatchId { get; set; }
+
+    private MatchDto? _match;
+    private List<GoalDto> _goals = [];
+    private List<PlayerDto> _players = [];
+    private CreateGoalDto? _form;
+    private GoalDto? _goalToEdit;
+    private GoalDto? _goalToDelete;
+    private MatchStatus? _pendingStatus;
+    private string? _success;
+    private string? _loadError;
+    private string? _dialogError;
+    private bool _isLoading;
+    private bool _isSaving;
+    private int _loadVersion;
+
+    private bool IsBusy => _isLoading || _isSaving;
+
+    private string DialogTitle => _pendingStatus switch
+    {
+        MatchStatus.InProgress => "Start match",
+        MatchStatus.Completed => "Complete match",
+        MatchStatus.Cancelled => "Cancel match",
+        _ when _goalToDelete is not null => "Delete goal",
+        _ when _goalToEdit is not null => "Edit goal",
+        _ => "Record goal"
+    };
+
+    protected override Task OnParametersSetAsync()
+    {
+        _match = null;
+        _success = null;
+        CloseDialog();
+        return LoadAsync();
+    }
+
+    private bool CanManage(MatchDto match) => AuthState.CurrentUser is { } user &&
+        (user.Roles.Contains("Admin") || (user.Roles.Contains("Manager") &&
+         (user.ClubId == match.HomeClubId || user.ClubId == match.AwayClubId)));
+
+    private async Task LoadAsync()
+    {
+        var version = ++_loadVersion;
+        var id = MatchId;
+        _isLoading = true;
+        _loadError = null;
+        MatchDto? match = null;
+        List<GoalDto> goals = [];
+        List<PlayerDto> players = [];
+        string? error = null;
+
+        try
+        {
+            match = await MatchService.GetByIdAsync(id);
+            if (match is null)
+            {
+                error = GetApiError(HttpStatusCode.NotFound);
+                return;
+            }
+
+            var goalsTask = GoalService.GetByMatchIdAsync(id);
+            var playersTask = CanManage(match) ? PlayerService.GetAllAsync() : Task.FromResult(new List<PlayerDto>());
+            await Task.WhenAll(goalsTask, playersTask);
+            goals = (await goalsTask).OrderBy(goal => goal.Minute).ThenBy(goal => goal.StoppageTime)
+                .ThenBy(goal => goal.GoalId).ToList();
+            players = await playersTask;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            error = GetApiError(HttpStatusCode.Unauthorized);
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.StatusCode is { } status ? GetApiError(status) : "Unable to connect to the FootballConnect API.";
+        }
+        catch (OperationCanceledException)
+        {
+            error = "The request timed out. Please try again.";
+        }
+        catch (JsonException)
+        {
+            error = "The API returned an unexpected response.";
+        }
+        finally
+        {
+            if (version == _loadVersion)
+            {
+                _match = error is null ? match : null;
+                _goals = goals;
+                _players = players;
+                _loadError = error;
+                _isLoading = false;
+            }
+        }
+    }
+
+    private IEnumerable<PlayerDto> AvailableScorers()
+    {
+        if (_match is not { } match)
+        {
+            return [];
+        }
+
+        return _players.Where(player => _goalToEdit is { } goal
+                ? player.PlayerId == goal.PlayerId || player.ClubId == goal.ClubId
+                : player.ClubId == match.HomeClubId || player.ClubId == match.AwayClubId)
+            .OrderBy(player => player.ClubName)
+            .ThenBy(player => player.LastName)
+            .ThenBy(player => player.FirstName)
+            .ThenBy(player => player.PlayerId);
+    }
+
+    private void OpenGoalForm(GoalDto? goal)
+    {
+        if (IsBusy || _match is not { } match || !CanManage(match) ||
+            (goal is null && match.Status != MatchStatus.InProgress))
+        {
+            return;
+        }
+
+        OpenDialog();
+        _goalToEdit = goal;
+        _form = new CreateGoalDto
+        {
+            MatchId = match.MatchId,
+            PlayerId = goal?.PlayerId ?? 0,
+            Minute = goal?.Minute ?? 1,
+            StoppageTime = goal?.StoppageTime ?? 0
+        };
+    }
+
+    private void ConfirmGoalDeletion(GoalDto goal)
+    {
+        if (!IsBusy && _match is { } match && CanManage(match))
+        {
+            OpenDialog();
+            _goalToDelete = goal;
+        }
+    }
+
+    private void ConfirmStatus(MatchStatus status)
+    {
+        if (!IsBusy && _match is { } match && CanManage(match) && CanTransition(match.Status, status))
+        {
+            OpenDialog();
+            _pendingStatus = status;
+        }
+    }
+
+    private void OpenDialog()
+    {
+        CloseDialog();
+        _success = null;
+    }
+
+    private void CloseDialog()
+    {
+        _form = null;
+        _goalToEdit = null;
+        _goalToDelete = null;
+        _pendingStatus = null;
+        _dialogError = null;
+    }
+
+    private Task SaveGoalAsync()
+    {
+        if (IsBusy || _form is not { } form || _match is not { } match ||
+            form.MatchId != match.MatchId || !CanManage(match))
+        {
+            return Task.CompletedTask;
+        }
+
+        if (_goalToEdit is null && match.Status != MatchStatus.InProgress)
+        {
+            _dialogError = "Goals can only be recorded during matches in progress.";
+        }
+        else if (!AvailableScorers().Any(player => player.PlayerId == form.PlayerId))
+        {
+            _dialogError = "Please select an eligible goalscorer.";
+        }
+        else if (form.StoppageTime > 0 && form.Minute is not (45 or 90))
+        {
+            _dialogError = "Stoppage time can only be recorded at minute 45 or 90.";
+        }
+        else if (_goalToEdit is { } goal)
+        {
+            return SubmitAsync(() => GoalService.UpdateAsync(goal.GoalId, new UpdateGoalDto
+            {
+                PlayerId = form.PlayerId,
+                Minute = form.Minute,
+                StoppageTime = form.StoppageTime
+            }), "Goal updated successfully.");
+        }
+        else
+        {
+            return SubmitAsync(() => GoalService.CreateAsync(form), "Goal recorded successfully.");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task ConfirmAsync()
+    {
+        if (IsBusy || _match is not { } match || !CanManage(match))
+        {
+            return Task.CompletedTask;
+        }
+
+        if (_goalToDelete is { } goal)
+        {
+            return SubmitAsync(() => GoalService.DeleteAsync(goal.GoalId), "Goal deleted successfully.");
+        }
+
+        if (_pendingStatus is not { } status || !CanTransition(match.Status, status))
+        {
+            _dialogError = "Invalid match status transition.";
+            return Task.CompletedTask;
+        }
+
+        return SubmitAsync(() => MatchService.UpdateAsync(match.MatchId, new UpdateMatchDto
+        {
+            HomeClubId = match.HomeClubId,
+            AwayClubId = match.AwayClubId,
+            MatchDate = match.MatchDate,
+            Venue = match.Venue,
+            Status = status
+        }), status switch
+        {
+            MatchStatus.InProgress => "Match started successfully.",
+            MatchStatus.Completed => "Match completed successfully.",
+            _ => "Match cancelled successfully."
+        });
+    }
+
+    private async Task SubmitAsync(Func<Task<HttpResponseMessage>> send, string success)
+    {
+        var version = _loadVersion;
+        _isSaving = true;
+        _dialogError = null;
+        string? error = null;
+        try
+        {
+            using var response = await send();
+            if (!response.IsSuccessStatusCode)
+            {
+                error = GetApiError(response.StatusCode);
+                return;
+            }
+
+            if (version == _loadVersion)
+            {
+                CloseDialog();
+                _success = success;
+                await LoadAsync();
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            error = GetApiError(HttpStatusCode.Unauthorized);
+        }
+        catch (HttpRequestException)
+        {
+            error = "Unable to connect to the FootballConnect API.";
+        }
+        catch (OperationCanceledException)
+        {
+            error = "The request timed out. Refresh the match before retrying.";
+        }
+        finally
+        {
+            if (version == _loadVersion)
+            {
+                _dialogError = error;
+            }
+
+            _isSaving = false;
+        }
+    }
+
+    private static bool CanTransition(MatchStatus current, MatchStatus requested) => current switch
+    {
+        MatchStatus.Scheduled => requested is MatchStatus.InProgress or MatchStatus.Cancelled,
+        MatchStatus.InProgress => requested is MatchStatus.Completed or MatchStatus.Cancelled,
+        _ => false
+    };
+
+    private static string GoalTime(GoalDto goal) =>
+        goal.StoppageTime > 0 ? $"{goal.Minute}+{goal.StoppageTime}′" : $"{goal.Minute}′";
+
+    private static string Initials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)
+            .Select(word => char.ToUpperInvariant(word[0])));
+
+    private static string Score(MatchDto match) => match.Status switch
+    {
+        MatchStatus.Scheduled => "VS",
+        MatchStatus.Cancelled => "—",
+        _ => $"{match.HomeScore} – {match.AwayScore}"
+    };
+
+    private static string StatusText(MatchStatus status) => status switch
+    {
+        MatchStatus.Scheduled => "Scheduled",
+        MatchStatus.InProgress => "LIVE",
+        MatchStatus.Completed => "Full time",
+        MatchStatus.Cancelled => "Cancelled",
+        _ => "Unknown"
+    };
+
+    private static string StatusClass(MatchStatus status) => status switch
+    {
+        MatchStatus.Scheduled => "match-scheduled",
+        MatchStatus.InProgress => "match-live",
+        MatchStatus.Completed => "match-completed",
+        MatchStatus.Cancelled => "match-cancelled",
+        _ => string.Empty
+    };
+
+    private static string GetApiError(HttpStatusCode status) => status switch
+    {
+        HttpStatusCode.BadRequest => "Invalid goal or match information.",
+        HttpStatusCode.Unauthorized => "Your session has expired. Please sign in again.",
+        HttpStatusCode.Forbidden => "You do not have permission to perform this action.",
+        HttpStatusCode.NotFound => "The requested match or goal could not be found.",
+        HttpStatusCode.Conflict => "This action conflicts with the current match status. Refresh the match and try again.",
+        _ => "An unexpected API error occurred."
+    };
+}
