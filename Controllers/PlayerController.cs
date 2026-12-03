@@ -1,5 +1,7 @@
+using FootballConnect.Constants;
 using FootballConnect.DTOs;
 using FootballConnect.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +10,7 @@ namespace FootballConnect.Controllers;
 
 [ApiController]
 [Route("api/players")]
+[Authorize]
 public class PlayerController(IPlayerService playerService) : ControllerBase
 {
     [HttpGet]
@@ -37,6 +40,7 @@ public class PlayerController(IPlayerService playerService) : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = RoleNames.Admin)]
     public async Task<ActionResult<PlayerDto>> Create(CreatePlayerDto dto)
     {
         try
@@ -51,6 +55,7 @@ public class PlayerController(IPlayerService playerService) : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [Authorize(Roles = RoleNames.Admin)]
     public async Task<IActionResult> Update(int id, UpdatePlayerDto dto)
     {
         try
@@ -64,6 +69,7 @@ public class PlayerController(IPlayerService playerService) : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = RoleNames.Admin)]
     public async Task<IActionResult> Delete(int id)
     {
         try

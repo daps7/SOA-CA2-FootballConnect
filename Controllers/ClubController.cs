@@ -1,5 +1,7 @@
+using FootballConnect.Constants;
 using FootballConnect.DTOs;
 using FootballConnect.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +10,7 @@ namespace FootballConnect.Controllers;
 
 [ApiController]
 [Route("api/clubs")]
+[Authorize]
 public class ClubController : ControllerBase
 {
     private readonly IClubService _clubService;
@@ -39,6 +42,7 @@ public class ClubController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = RoleNames.Admin)]
     public async Task<ActionResult<ClubDto>> Create(CreateClubDto clubDto)
     {
         var club = await _clubService.CreateAsync(clubDto);
@@ -47,6 +51,7 @@ public class ClubController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [Authorize(Roles = RoleNames.Admin)]
     public async Task<IActionResult> Update(int id, UpdateClubDto clubDto)
     {
         var updated = await _clubService.UpdateAsync(id, clubDto);
@@ -60,6 +65,7 @@ public class ClubController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = RoleNames.Admin)]
     public async Task<IActionResult> Delete(int id)
     {
         try

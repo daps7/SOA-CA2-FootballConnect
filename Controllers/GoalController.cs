@@ -1,11 +1,14 @@
+using FootballConnect.Constants;
 using FootballConnect.DTOs;
 using FootballConnect.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FootballConnect.Controllers;
 
 [ApiController]
 [Route("api/goals")]
+[Authorize]
 public class GoalController : ControllerBase
 {
     private readonly IGoalService _goalService;
@@ -30,6 +33,7 @@ public class GoalController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = RoleNames.Admin)]
     public async Task<IActionResult> Create(CreateGoalDto dto)
     {
         try
@@ -52,6 +56,7 @@ public class GoalController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Roles = RoleNames.Admin)]
     public async Task<IActionResult> Update(int id, UpdateGoalDto dto)
     {
         try
@@ -70,6 +75,7 @@ public class GoalController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Roles = RoleNames.Admin)]
     public async Task<IActionResult> Delete(int id)
     {
         var deleted = await _goalService.DeleteAsync(id);

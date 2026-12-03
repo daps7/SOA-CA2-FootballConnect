@@ -75,6 +75,7 @@ public class AuthService(
             new(ClaimTypes.NameIdentifier, user.Id),
             new(ClaimTypes.Email, user.Email ?? string.Empty),
             new(ClaimTypes.Name, $"{user.FirstName} {user.LastName}"),
+            new("SecurityStamp", await userManager.GetSecurityStampAsync(user)),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
 

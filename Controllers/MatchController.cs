@@ -1,11 +1,14 @@
+using FootballConnect.Constants;
 using FootballConnect.DTOs;
 using FootballConnect.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FootballConnect.Controllers;
 
 [ApiController]
 [Route("api/matches")]
+[Authorize]
 public class MatchController : ControllerBase
 {
     private readonly IMatchService _matchService;
@@ -29,6 +32,7 @@ public class MatchController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = RoleNames.Admin)]
     public async Task<IActionResult> Create(CreateMatchDto dto)
     {
         try
@@ -47,6 +51,7 @@ public class MatchController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Roles = RoleNames.Admin)]
     public async Task<IActionResult> Update(int id, UpdateMatchDto dto)
     {
         try
@@ -69,6 +74,7 @@ public class MatchController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Roles = RoleNames.Admin)]
     public async Task<IActionResult> Delete(int id)
     {
         var deleted = await _matchService.DeleteAsync(id);
