@@ -1,0 +1,447 @@
+@page "/users"
+@attribute [Authorize(Roles = "Admin")]
+@using System.Net
+@using System.Text.Json
+@inject UserService UserService
+@inject ClubService ClubService
+@inject PlayerService PlayerService
+@inject CustomAuthenticationStateProvider AuthState
+
+<PageTitle>User Management | FootballConnect</PageTitle>
+
+<div class="dashboard-header">
+    <div>
+        <h1>User Management</h1>
+        <p class="page-description">Manage registered accounts, roles and assignments.</p>
+    </div>
+    <button type="button" class="fc-secondary-button" disabled="@IsBusy" @onclick="LoadAsync">Refresh</button>
+</div>
+
+@if (_success is not null)
+{
+    <div class="fc-success" role="status">@_success</div>
+}
+@if (_loadError is not null)
+{
+    <div class="auth-error" role="alert">@_loadError</div>
+}
+
+@if (_isLoading)
+{
+    <div class="content-card loading-state" role="status">
+        <div class="fc-spinner" aria-hidden="true"></div>
+        <p>Loading registered users…</p>
+    </div>
+}
+else if (_loadError is null)
+{
+    var users = FilteredUsers();
+    <div class="dashboard-grid">
+        @foreach (var (label, count) in new[]
+        {
+            ("Total users", _users.Count),
+            ("Administrators", _users.Count(user => user.Roles.Contains(Admin))),
+            ("Managers", _users.Count(user => user.Roles.Contains(Manager))),
+            ("Players", _users.Count(user => user.Roles.Contains(Player)))
+        })
+        {
+            <div class="stat-card">
+                <div class="stat-label">@label</div>
+                <div class="stat-value">@count</div>
+            </div>
+        }
+    </div>
+
+    <section class="content-card" aria-label="Registered users">
+        <div class="management-toolbar">
+            <input class="fc-input search-input" type="search" aria-label="Search users"
+                   placeholder="Search name or email…" @bind="_search" @bind:event="oninput" />
+            <select class="fc-input filter-select" aria-label="Filter by role" @bind="_roleFilter">
+                <option value="">All roles</option>
+                <option value="@Admin">Administrators</option>
+                <option value="@Manager">Managers</option>
+                <option value="@Player">Players</option>
+            </select>
+        </div>
+
+        @if (users.Count == 0)
+        {
+            <p class="empty-state">No matching users found.</p>
+        }
+        else
+        {
+            <p class="record-count">@(users.Count == 1 ? "1 user found" : $"{users.Count} users found")</p>
+            <div class="table-container">
+                <table class="fc-table statistics-table" aria-label="Users">
+                    <thead>
+                        <tr>
+                            <th scope="col">User</th>
+                            <th scope="col">Email</th>
+                            <th scope="col">Role</th>
+                            <th scope="col">Assignment</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var user in users)
+                        {
+                            <tr @key="user.UserId">
+                                <th scope="row">
+                                    <div class="club-cell">
+                                        <span class="club-avatar" aria-hidden="true">@Initials(user)</span>
+                                        @FullName(user)
+                                    </div>
+                                </th>
+                                <td>@user.Email</td>
+                                <td>
+                                    @foreach (var role in user.Roles)
+                                    {
+                                        <span class="user-role @RoleClass(role)">@role</span>
+                                    }
+                                </td>
+                                <td>@Assignment(user)</td>
+                                <td>
+                                    @if (user.Roles.Contains(Admin))
+                                    {
+                                        <span class="read-only-label">Protected</span>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="fc-edit-button" disabled="@IsBusy"
+                                                aria-label="@($"Edit role for {user.Email}")"
+                                                @onclick="() => OpenForm(user)">Edit role</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+@if (_selectedUser is { } selected && _form is { } form)
+{
+    <div class="fc-modal-overlay">
+        <section class="fc-modal" role="dialog" aria-modal="true" aria-labelledby="edit-role-heading">
+            <div class="modal-header">
+                <h2 id="edit-role-heading">Edit user role</h2>
+                <button type="button" class="modal-close" aria-label="Close dialog"
+                        disabled="@_isSaving" @onclick="CloseForm">×</button>
+            </div>
+
+            <div class="user-edit-information">
+                <strong>@FullName(selected)</strong>
+                <span>@selected.Email</span>
+            </div>
+
+            @if (_formError is not null)
+            {
+                <div class="auth-error" role="alert">@_formError</div>
+            }
+
+            <EditForm Model="form" OnValidSubmit="SaveRoleAsync" FormName="UserRoleForm">
+                <DataAnnotationsValidator />
+
+                <div class="form-group">
+                    <label for="user-role">Role</label>
+                    <InputSelect id="user-role" class="fc-input" disabled="@_isSaving"
+                                 @bind-Value="form.Role" @bind-Value:after="ResetAssignments">
+                        <option value="@Player">Player</option>
+                        <option value="@Manager">Manager</option>
+                        <option value="@Admin">Administrator</option>
+                    </InputSelect>
+                    <ValidationMessage For="@(() => form.Role)" />
+                </div>
+
+                @if (form.Role == Manager)
+                {
+                    <div class="form-group">
+                        <label for="assigned-club">Assigned club</label>
+                        <InputSelect id="assigned-club" class="fc-input" disabled="@_isSaving" @bind-Value="form.ClubId">
+                            <option value="">Select a club</option>
+                            @foreach (var club in _clubs)
+                            {
+                                <option value="@club.ClubId">@club.Name</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => form.ClubId)" />
+                        <small class="field-help">Managers can manage resources associated with their assigned club.</small>
+                    </div>
+                }
+                else if (form.Role == Player)
+                {
+                    <div class="form-group">
+                        <label for="linked-player">Linked player profile</label>
+                        <InputSelect id="linked-player" class="fc-input" disabled="@_isSaving" @bind-Value="form.PlayerId">
+                            <option value="">No linked player</option>
+                            @foreach (var player in AvailablePlayers(selected.UserId))
+                            {
+                                <option value="@player.PlayerId">@player.FirstName @player.LastName (@player.ClubName)</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => form.PlayerId)" />
+                    </div>
+                }
+                else if (form.Role == Admin)
+                {
+                    <div class="role-warning">
+                        <strong>Administrator permissions</strong>
+                        <p>This account will have full access to user management and all football management operations.</p>
+                        <p>Administrator accounts cannot be demoted through this page.</p>
+                        <label>
+                            <InputCheckbox @bind-Value="_confirmedPromotion" disabled="@_isSaving" />
+                            I confirm this administrator promotion.
+                        </label>
+                    </div>
+                }
+
+                <p class="field-help">The user will need to sign in again after their permissions change.</p>
+
+                <div class="modal-actions">
+                    <button type="button" class="fc-secondary-button" disabled="@_isSaving" @onclick="CloseForm">Cancel</button>
+                    <button type="submit" class="fc-button" disabled="@(_isSaving || (form.Role == Admin && !_confirmedPromotion))">
+                        @(_isSaving ? "Saving…" : "Save changes")
+                    </button>
+                </div>
+            </EditForm>
+        </section>
+    </div>
+}
+
+@code {
+    private const string Admin = "Admin";
+    private const string Manager = "Manager";
+    private const string Player = "Player";
+
+    private List<UserDto> _users = [];
+    private List<ClubDto> _clubs = [];
+    private List<PlayerDto> _players = [];
+    private UserDto? _selectedUser;
+    private UpdateUserRoleDto? _form;
+    private string _search = string.Empty;
+    private string _roleFilter = string.Empty;
+    private string? _success;
+    private string? _loadError;
+    private string? _formError;
+    private bool _confirmedPromotion;
+    private bool _isLoading;
+    private bool _isSaving;
+
+    private bool IsBusy => _isLoading || _isSaving;
+    private bool IsAdmin => AuthState.CurrentUser?.Roles.Contains(Admin) == true;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private List<UserDto> FilteredUsers()
+    {
+        var search = _search.Trim();
+        return _users.Where(user =>
+                (_roleFilter.Length == 0 || user.Roles.Contains(_roleFilter)) &&
+                (FullName(user).Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                 user.Email.Contains(search, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(user => user.LastName).ThenBy(user => user.FirstName)
+            .ThenBy(user => user.Email).ToList();
+    }
+
+    private IEnumerable<PlayerDto> AvailablePlayers(string userId)
+    {
+        var linked = _users.Where(user => user.UserId != userId && user.PlayerId.HasValue)
+            .Select(user => user.PlayerId.GetValueOrDefault()).ToHashSet();
+        return _players.Where(player => !linked.Contains(player.PlayerId));
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_isLoading || !IsAdmin)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        _loadError = null;
+        try
+        {
+            var usersTask = UserService.GetAllAsync();
+            var clubsTask = ClubService.GetAllAsync();
+            var playersTask = PlayerService.GetAllAsync();
+            await Task.WhenAll(usersTask, clubsTask, playersTask);
+            _users = await usersTask;
+            _clubs = (await clubsTask).OrderBy(club => club.Name).ThenBy(club => club.ClubId).ToList();
+            _players = (await playersTask).OrderBy(player => player.LastName).ThenBy(player => player.FirstName)
+                .ThenBy(player => player.PlayerId).ToList();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _loadError = GetApiError(HttpStatusCode.Unauthorized);
+        }
+        catch (HttpRequestException ex)
+        {
+            _loadError = ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+                ? GetApiError(ex.StatusCode.Value) : "Unable to retrieve registered users. Try refreshing.";
+        }
+        catch (OperationCanceledException)
+        {
+            _loadError = "The request timed out. Please try again.";
+        }
+        catch (JsonException)
+        {
+            _loadError = "The API returned an unexpected response.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenForm(UserDto user)
+    {
+        if (IsBusy || !IsAdmin || user.Roles.Contains(Admin))
+        {
+            return;
+        }
+
+        _selectedUser = user;
+        _form = new UpdateUserRoleDto
+        {
+            Role = user.Roles.Contains(Manager) ? Manager : Player,
+            ClubId = user.ClubId,
+            PlayerId = user.PlayerId
+        };
+        _confirmedPromotion = false;
+        _formError = null;
+        _success = null;
+    }
+
+    private void ResetAssignments()
+    {
+        if (_form is { } form)
+        {
+            form.ClubId = null;
+            form.PlayerId = null;
+        }
+
+        _confirmedPromotion = false;
+        _formError = null;
+    }
+
+    private void CloseForm()
+    {
+        _selectedUser = null;
+        _form = null;
+        _confirmedPromotion = false;
+        _formError = null;
+    }
+
+    private async Task SaveRoleAsync()
+    {
+        if (IsBusy || !IsAdmin || _selectedUser is not { } user || _form is not { } form)
+        {
+            return;
+        }
+
+        _formError = ValidateAssignment(user, form);
+        if (_formError is not null)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        try
+        {
+            var update = new UpdateUserRoleDto
+            {
+                Role = form.Role,
+                ClubId = form.Role == Manager ? form.ClubId : null,
+                PlayerId = form.Role == Player ? form.PlayerId : null
+            };
+
+            using var response = await UserService.UpdateRoleAsync(user.UserId, update);
+            if (!response.IsSuccessStatusCode)
+            {
+                _formError = GetApiError(response.StatusCode);
+                return;
+            }
+
+            CloseForm();
+            _success = "User permissions updated successfully.";
+            await LoadAsync();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _formError = GetApiError(HttpStatusCode.Unauthorized);
+        }
+        catch (HttpRequestException)
+        {
+            _formError = "Unable to connect to the FootballConnect API.";
+        }
+        catch (OperationCanceledException)
+        {
+            _formError = "The request timed out. Refresh to check whether the changes were saved.";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private string? ValidateAssignment(UserDto user, UpdateUserRoleDto form)
+    {
+        if (user.Roles.Contains(Admin))
+        {
+            return "Administrator accounts are protected.";
+        }
+
+        return form.Role switch
+        {
+            Manager when !_clubs.Any(club => club.ClubId == form.ClubId) =>
+                "A manager must be assigned to an existing club.",
+            Player when form.PlayerId.HasValue && !AvailablePlayers(user.UserId).Any(player => player.PlayerId == form.PlayerId) =>
+                "Select a player profile that is not linked to another account.",
+            Admin when !_confirmedPromotion => "Please confirm the administrator promotion.",
+            Manager or Player or Admin => null,
+            _ => "Select a valid role."
+        };
+    }
+
+    private string Assignment(UserDto user)
+    {
+        if (user.ClubId is int clubId)
+        {
+            return _clubs.FirstOrDefault(club => club.ClubId == clubId)?.Name ?? "Unknown club";
+        }
+
+        if (user.PlayerId is int playerId)
+        {
+            var player = _players.FirstOrDefault(player => player.PlayerId == playerId);
+            return player is null ? "Unknown player" : $"{player.FirstName} {player.LastName}";
+        }
+
+        return user.Roles.Contains(Admin) ? "Not applicable" : "Unassigned";
+    }
+
+    private static string GetApiError(HttpStatusCode status) => status switch
+    {
+        HttpStatusCode.BadRequest => "Invalid role or assignment.",
+        HttpStatusCode.Unauthorized => "Your session has expired. Please sign in again.",
+        HttpStatusCode.Forbidden => "You do not have permission to manage users.",
+        HttpStatusCode.NotFound => "The selected user could not be found.",
+        HttpStatusCode.Conflict => "The account or player assignment conflicts with an existing record. Refresh and try again.",
+        _ => "Unable to update user permissions."
+    };
+
+    private static string? RoleClass(string role) => role switch
+    {
+        Admin => "role-admin",
+        Manager => "role-manager",
+        Player => "role-player",
+        _ => null
+    };
+
+    private static string FullName(UserDto user) => $"{user.FirstName} {user.LastName}";
+
+    private static string Initials(UserDto user) =>
+        string.Concat(FullName(user).Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2).Select(word => char.ToUpperInvariant(word[0])));
+}
