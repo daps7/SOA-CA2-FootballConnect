@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("FootballConnect.Tests")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7545ed889e054578261a2f718a2e8639d14e651b")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+bd1ac19b656aedb05db848595d7a059a86bd2bc2")]
 [assembly: System.Reflection.AssemblyProductAttribute("FootballConnect.Tests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("FootballConnect.Tests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

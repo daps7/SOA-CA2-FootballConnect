@@ -198,6 +198,14 @@
       <_ContentIncludedByDefault Remove="FootballConnect.Tests\obj\FootballConnect.Tests.csproj.nuget.dgspec.json" />
       <_ContentIncludedByDefault Remove="FootballConnect.Tests\obj\project.assets.json" />
       <_ContentIncludedByDefault Remove="FootballConnect.Tests\obj\project.packagespec.json" />
+      <_ContentIncludedByDefault Remove="FootballConnect.Tests\bin\Release\net10.0\appsettings.Development.json" />
+      <_ContentIncludedByDefault Remove="FootballConnect.Tests\bin\Release\net10.0\appsettings.json" />
+      <_ContentIncludedByDefault Remove="FootballConnect.Tests\bin\Release\net10.0\FootballConnect.deps.json" />
+      <_ContentIncludedByDefault Remove="FootballConnect.Tests\bin\Release\net10.0\FootballConnect.runtimeconfig.json" />
+      <_ContentIncludedByDefault Remove="FootballConnect.Tests\bin\Release\net10.0\FootballConnect.staticwebassets.endpoints.json" />
+      <_ContentIncludedByDefault Remove="FootballConnect.Tests\bin\Release\net10.0\FootballConnect.Tests.deps.json" />
+      <_ContentIncludedByDefault Remove="FootballConnect.Tests\bin\Release\net10.0\FootballConnect.Tests.runtimeconfig.json" />
+      <_ContentIncludedByDefault Remove="FootballConnect.Tests\obj\Release\net10.0\FootballConnect.Tests.sourcelink.json" />
     </ItemGroup>
 
 </Project>
