@@ -9,216 +9,126 @@ namespace FootballConnect.Tests;
 
 public class ClubServiceTests
 {
-    private readonly Mock<IClubRepository> _mockRepository;
-    private readonly ClubService _clubService;
+    private readonly Mock<IClubRepository> _repository = new(MockBehavior.Strict);
+    private readonly ClubService _service;
 
     public ClubServiceTests()
     {
-        _mockRepository = new Mock<IClubRepository>();
-        _clubService = new ClubService(_mockRepository.Object);
+        _service = new ClubService(_repository.Object);
     }
 
     [Fact]
-    public async Task GetAllAsync_ReturnsAllClubs()
+    public async Task GetAllAsync_MapsEachClubToADto()
     {
-        // Arrange
-        var clubs = new List<Club>
-        {
-            new Club
-            {
-                ClubId = 1,
-                Name = "Dundalk FC",
-                Location = "Dundalk"
-            },
-            new Club
-            {
-                ClubId = 2,
-                Name = "Drogheda United",
-                Location = "Drogheda"
-            }
-        };
+        var dundalk = new Club { ClubId = 1, Name = "Dundalk FC", Location = "Dundalk" };
+        var drogheda = new Club { ClubId = 2, Name = "Drogheda United", Location = "Drogheda" };
+        _repository.Setup(repo => repo.GetAllAsync()).ReturnsAsync(new[] { dundalk, drogheda });
 
-        _mockRepository
-            .Setup(repo => repo.GetAllAsync())
-            .ReturnsAsync(clubs);
+        var result = await _service.GetAllAsync();
 
-        // Act
-        var result = await _clubService.GetAllAsync();
-
-        // Assert
-        Assert.Equal(2, result.Count());
-        Assert.Equal("Dundalk FC", result.First().Name);
+        Assert.Collection(result,
+            dto => AssertClubMatches(dundalk, dto),
+            dto => AssertClubMatches(drogheda, dto));
     }
 
     [Fact]
-    public async Task GetByIdAsync_ReturnsCorrectClub()
+    public async Task GetAllAsync_ReturnsAnEmptyCollectionWhenThereAreNoClubs()
     {
-        // Arrange
-        var club = new Club
-        {
-            ClubId = 1,
-            Name = "Dundalk FC",
-            Location = "Dundalk"
-        };
+        _repository.Setup(repo => repo.GetAllAsync()).ReturnsAsync(Array.Empty<Club>());
 
-        _mockRepository
-            .Setup(repo => repo.GetByIdAsync(1))
-            .ReturnsAsync(club);
+        Assert.Empty(await _service.GetAllAsync());
+    }
 
-        // Act
-        var result = await _clubService.GetByIdAsync(1);
+    [Fact]
+    public async Task GetByIdAsync_MapsTheRequestedClubToADto()
+    {
+        var club = new Club { ClubId = 7, Name = "Dundalk FC", Location = "Dundalk" };
+        _repository.Setup(repo => repo.GetByIdAsync(7)).ReturnsAsync(club);
 
-        // Assert
+        var result = await _service.GetByIdAsync(7);
+
         Assert.NotNull(result);
-        Assert.Equal(1, result.ClubId);
-        Assert.Equal("Dundalk FC", result.Name);
+        AssertClubMatches(club, result);
     }
 
     [Fact]
-    public async Task GetByIdAsync_ReturnsNullWhenClubDoesNotExist()
+    public async Task GetByIdAsync_ReturnsNullWhenTheClubIsMissing()
     {
-        // Arrange
-        _mockRepository
-            .Setup(repo => repo.GetByIdAsync(999))
-            .ReturnsAsync((Club?)null);
+        _repository.Setup(repo => repo.GetByIdAsync(999)).ReturnsAsync((Club?)null);
 
-        // Act
-        var result = await _clubService.GetByIdAsync(999);
-
-        // Assert
-        Assert.Null(result);
+        Assert.Null(await _service.GetByIdAsync(999));
     }
 
     [Fact]
-    public async Task CreateAsync_CreatesClub()
+    public async Task CreateAsync_SavesTrimmedValuesAndReturnsThePersistedClub()
     {
-        // Arrange
-        var dto = new CreateClubDto
-        {
-            Name = "Dundalk FC",
-            Location = "Dundalk"
-        };
+        var input = new CreateClubDto { Name = "  Dundalk FC ", Location = " Dundalk  " };
+        var savedClub = new Club { ClubId = 7, Name = "Dundalk FC", Location = "Dundalk" };
+        _repository
+            .Setup(repo => repo.AddAsync(It.Is<Club>(club =>
+                club.Name == "Dundalk FC" && club.Location == "Dundalk")))
+            .ReturnsAsync(savedClub);
 
-        _mockRepository
-            .Setup(repo => repo.AddAsync(It.IsAny<Club>()))
-            .ReturnsAsync((Club club) =>
-            {
-                club.ClubId = 1;
-                return club;
-            });
+        var result = await _service.CreateAsync(input);
 
-        // Act
-        var result = await _clubService.CreateAsync(dto);
-
-        // Assert
-        Assert.Equal(1, result.ClubId);
-        Assert.Equal("Dundalk FC", result.Name);
-
-        _mockRepository.Verify(
-            repo => repo.AddAsync(It.IsAny<Club>()),
-            Times.Once);
+        AssertClubMatches(savedClub, result);
+        _repository.Verify(repo => repo.AddAsync(It.IsAny<Club>()), Times.Once);
     }
 
     [Fact]
-    public async Task UpdateAsync_UpdatesExistingClub()
+    public async Task UpdateAsync_SavesBothTrimmedFieldsOnTheExistingClub()
     {
-        // Arrange
-        var club = new Club
-        {
-            ClubId = 1,
-            Name = "Dundalk FC",
-            Location = "Dundalk"
-        };
+        var club = new Club { ClubId = 7, Name = "Dundalk", Location = "Dundalk" };
+        var input = new UpdateClubDto { Name = "  Dundalk FC ", Location = " Oriel Park  " };
+        _repository.Setup(repo => repo.GetByIdAsync(7)).ReturnsAsync(club);
+        _repository
+            .Setup(repo => repo.UpdateAsync(It.Is<Club>(updated =>
+                ReferenceEquals(updated, club) && updated.ClubId == 7 &&
+                updated.Name == "Dundalk FC" && updated.Location == "Oriel Park")))
+            .Returns(Task.CompletedTask);
 
-        var dto = new UpdateClubDto
-        {
-            Name = "Dundalk FC",
-            Location = "Oriel Park"
-        };
+        Assert.True(await _service.UpdateAsync(7, input));
 
-        _mockRepository
-            .Setup(repo => repo.GetByIdAsync(1))
-            .ReturnsAsync(club);
-
-        // Act
-        var result = await _clubService.UpdateAsync(1, dto);
-
-        // Assert
-        Assert.True(result);
-        Assert.Equal("Oriel Park", club.Location);
-
-        _mockRepository.Verify(
-            repo => repo.UpdateAsync(club),
-            Times.Once);
+        _repository.Verify(repo => repo.UpdateAsync(It.IsAny<Club>()), Times.Once);
     }
 
     [Fact]
-    public async Task UpdateAsync_ReturnsFalseWhenClubDoesNotExist()
+    public async Task UpdateAsync_ReturnsFalseAndDoesNotSaveWhenTheClubIsMissing()
     {
-        // Arrange
-        var dto = new UpdateClubDto
-        {
-            Name = "Dundalk FC",
-            Location = "Dundalk"
-        };
+        var input = new UpdateClubDto { Name = "Dundalk FC", Location = "Dundalk" };
+        _repository.Setup(repo => repo.GetByIdAsync(999)).ReturnsAsync((Club?)null);
 
-        _mockRepository
-            .Setup(repo => repo.GetByIdAsync(999))
-            .ReturnsAsync((Club?)null);
+        Assert.False(await _service.UpdateAsync(999, input));
 
-        // Act
-        var result = await _clubService.UpdateAsync(999, dto);
-
-        // Assert
-        Assert.False(result);
-
-        _mockRepository.Verify(
-            repo => repo.UpdateAsync(It.IsAny<Club>()),
-            Times.Never);
+        _repository.Verify(repo => repo.UpdateAsync(It.IsAny<Club>()), Times.Never);
     }
 
     [Fact]
-    public async Task DeleteAsync_DeletesExistingClub()
+    public async Task DeleteAsync_DeletesTheRequestedClub()
     {
-        // Arrange
-        var club = new Club
-        {
-            ClubId = 1,
-            Name = "Dundalk FC",
-            Location = "Dundalk"
-        };
+        var club = new Club { ClubId = 7, Name = "Dundalk FC", Location = "Dundalk" };
+        _repository.Setup(repo => repo.GetByIdAsync(7)).ReturnsAsync(club);
+        _repository.Setup(repo => repo.DeleteAsync(club)).Returns(Task.CompletedTask);
 
-        _mockRepository
-            .Setup(repo => repo.GetByIdAsync(1))
-            .ReturnsAsync(club);
+        Assert.True(await _service.DeleteAsync(7));
 
-        // Act
-        var result = await _clubService.DeleteAsync(1);
-
-        // Assert
-        Assert.True(result);
-
-        _mockRepository.Verify(
-            repo => repo.DeleteAsync(club),
-            Times.Once);
+        _repository.Verify(repo => repo.DeleteAsync(club), Times.Once);
     }
 
     [Fact]
-    public async Task DeleteAsync_ReturnsFalseWhenClubDoesNotExist()
+    public async Task DeleteAsync_ReturnsFalseAndDoesNotDeleteWhenTheClubIsMissing()
     {
-        // Arrange
-        _mockRepository
-            .Setup(repo => repo.GetByIdAsync(999))
-            .ReturnsAsync((Club?)null);
+        _repository.Setup(repo => repo.GetByIdAsync(999)).ReturnsAsync((Club?)null);
 
-        // Act
-        var result = await _clubService.DeleteAsync(999);
+        Assert.False(await _service.DeleteAsync(999));
 
-        // Assert
-        Assert.False(result);
+        _repository.Verify(repo => repo.DeleteAsync(It.IsAny<Club>()), Times.Never);
+    }
 
-        _mockRepository.Verify(
-            repo => repo.DeleteAsync(It.IsAny<Club>()),
-            Times.Never);
+    private static void AssertClubMatches(Club club, ClubDto dto)
+    {
+        Assert.Equal(club.ClubId, dto.ClubId);
+        Assert.Equal(club.Name, dto.Name);
+        Assert.Equal(club.Location, dto.Location);
     }
 }
