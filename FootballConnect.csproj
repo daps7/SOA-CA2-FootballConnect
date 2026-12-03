@@ -211,4 +211,11 @@
       <_ContentIncludedByDefault Remove="FootballConnect.Tests\obj\Release\net10.0\FootballConnect.Tests.sourcelink.json" />
     </ItemGroup>
 
+  <ItemGroup>
+    <Compile Remove="FootballConnect.Client/**" />
+    <Content Remove="FootballConnect.Client/**" />
+    <EmbeddedResource Remove="FootballConnect.Client/**" />
+    <None Remove="FootballConnect.Client/**" />
+  </ItemGroup>
+
 </Project>

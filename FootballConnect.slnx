@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="FootballConnect.Client/FootballConnect.Client.csproj" />
   <Project Path="FootballConnect.csproj" />
   <Project Path="FootballConnect.Tests/FootballConnect.Tests.csproj" />
 </Solution>

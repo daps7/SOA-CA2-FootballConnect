@@ -75,10 +75,12 @@ public class MatchService : IMatchService
             throw new ArgumentException("Invalid match status.");
         }
 
-        if (match.Goals.Any() &&
-            (match.HomeClubId != dto.HomeClubId || match.AwayClubId != dto.AwayClubId))
+        ValidateStatusTransition(match.Status, dto.Status);
+
+        var clubsChanged = match.HomeClubId != dto.HomeClubId || match.AwayClubId != dto.AwayClubId;
+        if (clubsChanged && (match.Goals.Any() || match.Status != MatchStatus.Scheduled))
         {
-            throw new InvalidOperationException("Cannot change clubs after goals have been recorded.");
+            throw new InvalidOperationException("Cannot change clubs after a match has started or goals have been recorded.");
         }
 
         match.HomeClubId = dto.HomeClubId;
@@ -103,6 +105,26 @@ public class MatchService : IMatchService
 
         await _matchRepository.DeleteAsync(match);
         return true;
+    }
+
+    private static void ValidateStatusTransition(MatchStatus currentStatus, MatchStatus newStatus)
+    {
+        if (currentStatus == newStatus)
+        {
+            return;
+        }
+
+        var allowed = currentStatus switch
+        {
+            MatchStatus.Scheduled => newStatus is MatchStatus.InProgress or MatchStatus.Cancelled,
+            MatchStatus.InProgress => newStatus is MatchStatus.Completed or MatchStatus.Cancelled,
+            _ => false
+        };
+
+        if (!allowed)
+        {
+            throw new InvalidOperationException($"Cannot change match status from {currentStatus} to {newStatus}.");
+        }
     }
 
     private async Task<(Club HomeClub, Club AwayClub)> GetParticipatingClubsAsync(int homeClubId, int awayClubId)

@@ -1,0 +1,81 @@
+.app-shell {
+    display: flex;
+    min-height: 100vh;
+    background: #f3f5f8;
+}
+
+.sidebar {
+    width: 250px;
+    flex-shrink: 0;
+    background: #101e30;
+    min-height: 100vh;
+}
+
+.main-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.topbar {
+    height: 70px;
+    background: white;
+    border-bottom: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 30px;
+}
+
+.topbar-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #172334;
+}
+
+.topbar-account a {
+    color: #15803d;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.page-content {
+    padding: 30px;
+    max-width: 1600px;
+    margin: 0 auto;
+}
+
+#blazor-error-ui {
+    display: none;
+    background: #fef3c7;
+    bottom: 0;
+    left: 0;
+    padding: 12px 20px;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 20px;
+}
+
+@media (max-width: 768px) {
+    .app-shell {
+        flex-direction: column;
+    }
+
+    .sidebar {
+        width: 100%;
+        min-height: auto;
+    }
+
+    .page-content {
+        padding: 16px;
+    }
+
+    .topbar {
+        padding: 0 16px;
+    }
+}

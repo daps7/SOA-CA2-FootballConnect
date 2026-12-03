@@ -1,0 +1,71 @@
+.brand[b-ulgn0b4n62] {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 28px 18px;
+}
+
+.brand-icon[b-ulgn0b4n62] {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background: #22c55e;
+    color: #101e30;
+    font-size: 17px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.brand-name[b-ulgn0b4n62] {
+    color: white;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.brand-subtitle[b-ulgn0b4n62] {
+    color: #94a3b8;
+    font-size: 11px;
+    margin-top: 3px;
+}
+
+.navigation[b-ulgn0b4n62] {
+    padding: 0 12px;
+}
+
+.nav-heading[b-ulgn0b4n62] {
+    color: #8496ac;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    padding: 24px 12px 10px;
+}
+
+.navigation[b-ulgn0b4n62]  .menu-link {
+    display: block;
+    color: #cbd5e1;
+    text-decoration: none;
+    padding: 13px 15px;
+    margin-bottom: 4px;
+    border-radius: 7px;
+    font-size: 14px;
+    transition: background 0.2s;
+}
+
+.navigation[b-ulgn0b4n62]  .menu-link:hover {
+    background: #1e3348;
+    color: white;
+}
+
+.navigation[b-ulgn0b4n62]  .menu-link.active {
+    background: #244637;
+    color: #86efac;
+    font-weight: 600;
+}
+
+.sidebar-footer[b-ulgn0b4n62] {
+    color: #64748b;
+    font-size: 11px;
+    padding: 30px 24px;
+}

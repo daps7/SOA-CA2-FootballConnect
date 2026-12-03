@@ -115,11 +115,18 @@ public class MatchController : ControllerBase
             return Forbid();
         }
 
-        if (!User.IsInRole(RoleNames.Admin) && match.Status != MatchStatus.Scheduled)
+        if (!User.IsInRole(RoleNames.Admin))
         {
-            return Conflict("Managers can only delete scheduled matches.");
-        }
+            if (match.Status != MatchStatus.Scheduled)
+            {
+                return Conflict("Managers can only delete scheduled matches.");
+            }
 
+            if (match.HomeScore > 0 || match.AwayScore > 0)
+            {
+                return Conflict("Cannot delete a match with recorded goals.");
+            }
+        }
 
         var deleted = await _matchService.DeleteAsync(id);
         return deleted ? NoContent() : NotFound();

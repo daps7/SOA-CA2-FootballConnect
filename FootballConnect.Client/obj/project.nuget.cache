@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "71Qg7sCRuaE=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\dylan\\RiderProjects\\SOA-CA2-FootballConnect\\FootballConnect.Client\\FootballConnect.Client.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\dylan\\.nuget\\packages\\microsoft.aspnetcore.app.internal.assets\\10.0.13\\microsoft.aspnetcore.app.internal.assets.10.0.13.nupkg.sha512"
+  ],
+  "logs": []
+}

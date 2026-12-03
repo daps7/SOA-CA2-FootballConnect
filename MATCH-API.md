@@ -1,4 +1,4 @@
-# Match API contract
+﻿# Match API contract
 
 ## Endpoints
 
@@ -27,3 +27,13 @@
 | AC10 | Invalid match information is rejected. |
 
 New matches start as Scheduled with a score of 0–0. Match responses will derive each club's score from its goals. Updates accept Scheduled, InProgress, Completed, or Cancelled.
+## Match lifecycle
+
+| Current status | Allowed status changes |
+| --- | --- |
+| Scheduled | InProgress, Cancelled |
+| InProgress | Completed, Cancelled |
+| Completed | Status stays Completed |
+| Cancelled | Status stays Cancelled |
+
+Any status can be kept while editing the fixture details. Invalid transitions return `409 Conflict` before changes are saved. Participating clubs can only change while the fixture is scheduled and has no goals. Managers can delete only scheduled fixtures without recorded goals.

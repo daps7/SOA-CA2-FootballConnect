@@ -1,0 +1,26 @@
+@inherits LayoutComponentBase
+
+<div class="app-shell">
+    <aside class="sidebar">
+        <NavMenu />
+    </aside>
+
+    <main class="main-content">
+        <header class="topbar">
+            <div class="topbar-title">FootballConnect</div>
+            <div class="topbar-account">
+                <a href="/login">Sign in</a>
+            </div>
+        </header>
+
+        <div class="page-content">
+            @Body
+        </div>
+    </main>
+</div>
+
+<div id="blazor-error-ui" role="alert">
+    An unexpected error has occurred.
+    <a href="" class="reload">Reload</a>
+    <a class="dismiss" aria-label="Dismiss error">×</a>
+</div>

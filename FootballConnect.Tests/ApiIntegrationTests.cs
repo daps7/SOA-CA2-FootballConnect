@@ -363,6 +363,88 @@ public class ApiIntegrationTests : IAsyncLifetime
         Assert.Equal(status, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData(MatchStatus.Scheduled, MatchStatus.Scheduled, HttpStatusCode.NoContent)]
+    [InlineData(MatchStatus.Scheduled, MatchStatus.InProgress, HttpStatusCode.NoContent)]
+    [InlineData(MatchStatus.Scheduled, MatchStatus.Completed, HttpStatusCode.Conflict)]
+    [InlineData(MatchStatus.Scheduled, MatchStatus.Cancelled, HttpStatusCode.NoContent)]
+    [InlineData(MatchStatus.InProgress, MatchStatus.Scheduled, HttpStatusCode.Conflict)]
+    [InlineData(MatchStatus.InProgress, MatchStatus.InProgress, HttpStatusCode.NoContent)]
+    [InlineData(MatchStatus.InProgress, MatchStatus.Completed, HttpStatusCode.NoContent)]
+    [InlineData(MatchStatus.InProgress, MatchStatus.Cancelled, HttpStatusCode.NoContent)]
+    [InlineData(MatchStatus.Completed, MatchStatus.Scheduled, HttpStatusCode.Conflict)]
+    [InlineData(MatchStatus.Completed, MatchStatus.InProgress, HttpStatusCode.Conflict)]
+    [InlineData(MatchStatus.Completed, MatchStatus.Completed, HttpStatusCode.NoContent)]
+    [InlineData(MatchStatus.Completed, MatchStatus.Cancelled, HttpStatusCode.Conflict)]
+    [InlineData(MatchStatus.Cancelled, MatchStatus.Scheduled, HttpStatusCode.Conflict)]
+    [InlineData(MatchStatus.Cancelled, MatchStatus.InProgress, HttpStatusCode.Conflict)]
+    [InlineData(MatchStatus.Cancelled, MatchStatus.Completed, HttpStatusCode.Conflict)]
+    [InlineData(MatchStatus.Cancelled, MatchStatus.Cancelled, HttpStatusCode.NoContent)]
+    public async Task UpdateMatch_EnforcesStatusTransitions(
+        MatchStatus currentStatus, MatchStatus requestedStatus, HttpStatusCode expected)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var match = new Match
+        {
+            HomeClub = new Club { Name = "Dundalk FC" },
+            AwayClub = new Club { Name = "Drogheda United" },
+            MatchDate = new DateTime(2026, 12, 5),
+            Venue = "Oriel Park",
+            Status = currentStatus
+        };
+        context.Matches.Add(match);
+        await context.SaveChangesAsync();
+        await AuthenticateAdminAsync();
+
+        var route = $"/api/matches/{match.MatchId}";
+        var update = new UpdateMatchDto
+        {
+            HomeClubId = match.HomeClubId,
+            AwayClubId = match.AwayClubId,
+            MatchDate = match.MatchDate.AddDays(1),
+            Venue = "Updated Venue",
+            Status = requestedStatus
+        };
+
+        using var response = await _client.PutAsJsonAsync(route, update);
+
+        Assert.Equal(expected, response.StatusCode);
+        var persisted = await _client.GetFromJsonAsync<MatchDto>(route);
+        Assert.NotNull(persisted);
+        var accepted = expected == HttpStatusCode.NoContent;
+        Assert.Equal(accepted ? requestedStatus : currentStatus, persisted.Status);
+        Assert.Equal(accepted ? update.Venue : match.Venue, persisted.Venue);
+        Assert.Equal(accepted ? update.MatchDate : match.MatchDate, persisted.MatchDate);
+    }
+
+    [Fact]
+    public async Task DeleteMatch_RejectsManagerWhenScheduledMatchHasGoals()
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var home = new Club { Name = "Dundalk FC" };
+        var match = new Match { HomeClub = home, AwayClub = new Club { Name = "Drogheda United" } };
+        context.Goals.Add(new Goal
+        {
+            Match = match,
+            Club = home,
+            Player = new Player { FirstName = "James", LastName = "Murphy", Club = home },
+            Minute = 23
+        });
+        await context.SaveChangesAsync();
+        await AuthenticateAdminAsync();
+        SetToken((await CreateManagerAsync(home.ClubId)).Token);
+
+        var route = $"/api/matches/{match.MatchId}";
+        using var response = await _client.DeleteAsync(route);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var persisted = await _client.GetFromJsonAsync<MatchDto>(route);
+        Assert.NotNull(persisted);
+        Assert.Equal(1, persisted.HomeScore);
+    }
+
     private static RegisterDto CreateRegistration() => new()
     {
         FirstName = "James",

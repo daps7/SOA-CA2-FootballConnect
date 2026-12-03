@@ -1,0 +1,81 @@
+.app-shell[b-mjc4fwrh0x] {
+    display: flex;
+    min-height: 100vh;
+    background: #f3f5f8;
+}
+
+.sidebar[b-mjc4fwrh0x] {
+    width: 250px;
+    flex-shrink: 0;
+    background: #101e30;
+    min-height: 100vh;
+}
+
+.main-content[b-mjc4fwrh0x] {
+    flex: 1;
+    min-width: 0;
+}
+
+.topbar[b-mjc4fwrh0x] {
+    height: 70px;
+    background: white;
+    border-bottom: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 30px;
+}
+
+.topbar-title[b-mjc4fwrh0x] {
+    font-size: 18px;
+    font-weight: 700;
+    color: #172334;
+}
+
+.topbar-account a[b-mjc4fwrh0x] {
+    color: #15803d;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.page-content[b-mjc4fwrh0x] {
+    padding: 30px;
+    max-width: 1600px;
+    margin: 0 auto;
+}
+
+#blazor-error-ui[b-mjc4fwrh0x] {
+    display: none;
+    background: #fef3c7;
+    bottom: 0;
+    left: 0;
+    padding: 12px 20px;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+
+#blazor-error-ui .dismiss[b-mjc4fwrh0x] {
+    cursor: pointer;
+    position: absolute;
+    right: 20px;
+}
+
+@media (max-width: 768px) {
+    .app-shell[b-mjc4fwrh0x] {
+        flex-direction: column;
+    }
+
+    .sidebar[b-mjc4fwrh0x] {
+        width: 100%;
+        min-height: auto;
+    }
+
+    .page-content[b-mjc4fwrh0x] {
+        padding: 16px;
+    }
+
+    .topbar[b-mjc4fwrh0x] {
+        padding: 0 16px;
+    }
+}
