@@ -26,31 +26,41 @@ public class PlayerController(IPlayerService playerService) : ControllerBase
     [HttpGet("/api/clubs/{clubId:int}/players")]
     public async Task<ActionResult<IEnumerable<PlayerDto>>> GetByClub(int clubId)
     {
-        var squad = await playerService.GetByClubIdAsync(clubId);
-        return squad is null ? NotFound() : Ok(squad);
+        try
+        {
+            return Ok(await playerService.GetByClubIdAsync(clubId));
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
     }
 
     [HttpPost]
     public async Task<ActionResult<PlayerDto>> Create(CreatePlayerDto dto)
     {
-        var player = await playerService.CreateAsync(dto);
-        if (player is null)
+        try
+        {
+            var player = await playerService.CreateAsync(dto);
+            return CreatedAtAction(nameof(GetById), new { id = player.PlayerId }, player);
+        }
+        catch (KeyNotFoundException)
         {
             return InvalidClub();
         }
-
-        return CreatedAtAction(nameof(GetById), new { id = player.PlayerId }, player);
     }
 
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, UpdatePlayerDto dto)
     {
-        return await playerService.UpdateAsync(id, dto) switch
+        try
         {
-            PlayerUpdateResult.PlayerNotFound => NotFound(),
-            PlayerUpdateResult.ClubNotFound => InvalidClub(),
-            _ => NoContent()
-        };
+            return await playerService.UpdateAsync(id, dto) ? NoContent() : NotFound();
+        }
+        catch (KeyNotFoundException)
+        {
+            return InvalidClub();
+        }
     }
 
     [HttpDelete("{id:int}")]
