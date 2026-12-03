@@ -1,6 +1,6 @@
 # Match API contract
 
-## Planned endpoints
+## Endpoints
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
