@@ -115,3 +115,130 @@ h1 {
         grid-template-columns: 1fr;
     }
 }
+
+.auth-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: calc(100vh - 140px);
+    padding: 25px 0;
+}
+
+.auth-card {
+    width: 100%;
+    max-width: 460px;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 35px;
+    box-shadow: 0 8px 30px rgba(16, 30, 48, 0.06);
+}
+
+.auth-logo {
+    display: grid;
+    place-items: center;
+    width: 50px;
+    height: 50px;
+    background: #22c55e;
+    color: var(--navy);
+    border-radius: 12px;
+    font-size: 20px;
+    font-weight: 800;
+    margin-bottom: 22px;
+}
+
+.auth-card h1 {
+    font-size: 28px;
+    margin-bottom: 8px;
+}
+
+.auth-description {
+    color: var(--muted);
+    font-size: 14px;
+    margin-bottom: 25px;
+}
+
+.form-group {
+    margin-bottom: 18px;
+}
+
+.form-group label {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 7px;
+}
+
+.fc-input {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: white;
+    font-size: 14px;
+    color: var(--text);
+}
+
+.fc-input:focus {
+    border-color: var(--primary);
+    outline: 2px solid rgba(22, 163, 74, 0.25);
+}
+
+.auth-button {
+    width: 100%;
+    padding: 13px;
+    margin-top: 8px;
+}
+
+.auth-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.auth-footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 14px;
+    margin-top: 24px;
+}
+
+.auth-footer a {
+    color: var(--primary-dark);
+    font-weight: 600;
+}
+
+.auth-error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    padding: 12px;
+    border-radius: 7px;
+    margin-bottom: 20px;
+    font-size: 14px;
+}
+
+.password-hint {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 7px;
+}
+
+.logout-button {
+    background: transparent;
+    border: none;
+    color: var(--primary-dark);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.account-name {
+    font-weight: 600;
+    margin-right: 15px;
+}
+
+@media (max-width: 550px) {
+    .auth-card {
+        padding: 22px;
+    }
+}

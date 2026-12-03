@@ -1,4 +1,7 @@
+using FootballConnect.Client.Authentication;
 using FootballConnect.Client.Components;
+using FootballConnect.Client.Services;
+using Microsoft.AspNetCore.Components.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -6,12 +9,24 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
+builder.Services.AddAuthorizationCore();
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddScoped<CustomAuthenticationStateProvider>();
+builder.Services.AddScoped<AuthenticationStateProvider>(services =>
+    services.GetRequiredService<CustomAuthenticationStateProvider>());
+builder.Services.AddScoped<AuthenticationService>();
+builder.Services.AddScoped<ApiService>();
+
 builder.Services.AddHttpClient("FootballConnectApi", client =>
 {
     var baseUrl = builder.Configuration["ApiSettings:BaseUrl"]
         ?? throw new InvalidOperationException("API base URL is missing.");
 
     client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false
 });
 
 var app = builder.Build();
@@ -30,6 +45,8 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode();
+    .AddInteractiveServerRenderMode()
+    // The HTTP endpoint serves the shell. The interactive router authorizes page content.
+    .AllowAnonymous();
 
 app.Run();

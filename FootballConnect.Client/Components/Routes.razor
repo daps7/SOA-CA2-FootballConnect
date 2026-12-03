@@ -1,6 +1,24 @@
 ﻿<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated != true)
+                {
+                    <RedirectToLogin />
+                }
+                else
+                {
+                    <section class="content-card">
+                        <h1>Access denied</h1>
+                        <p>You do not have permission to access this page.</p>
+                        <a href="/" class="fc-button">Return to dashboard</a>
+                    </section>
+                }
+            </NotAuthorized>
+            <Authorizing>
+                <p>Checking authentication…</p>
+            </Authorizing>
+        </AuthorizeRouteView>
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
 </Router>

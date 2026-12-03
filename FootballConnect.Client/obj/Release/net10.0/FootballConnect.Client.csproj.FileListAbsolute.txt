@@ -24,7 +24,6 @@ C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\scopedcss\Components\Layout\ReconnectModal.razor.rz.scp.css
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\scopedcss\bundle\FootballConnect.Client.styles.css
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\scopedcss\projectbundle\FootballConnect.Client.bundle.scp.css
-C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\compressed\rldupaw55k-{0}-q1yd1wyizi-q1yd1wyizi.gz
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\compressed\sael0yyp2n-{0}-bqjiyaj88i-bqjiyaj88i.gz
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\compressed\0vtibir4do-{0}-c2jlpeoesf-c2jlpeoesf.gz
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\compressed\ea5edpy7f7-{0}-erw9l3u2r3-erw9l3u2r3.gz
@@ -84,3 +83,4 @@ C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\FootballConnect.Client.pdb
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\FootballConnect.Client.genruntimeconfig.cache
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\ref\FootballConnect.Client.dll
+C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\compressed\rldupaw55k-{0}-s0iqg061jb-s0iqg061jb.gz

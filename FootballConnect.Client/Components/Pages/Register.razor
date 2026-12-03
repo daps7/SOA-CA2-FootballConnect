@@ -1,0 +1,103 @@
+@page "/register"
+@inject AuthenticationService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Register | FootballConnect</PageTitle>
+
+<div class="auth-container">
+    <section class="auth-card">
+        <div class="auth-logo" aria-hidden="true">FC</div>
+        <h1>Create an account</h1>
+        <p class="auth-description">Join FootballConnect and follow your club's performance.</p>
+
+        @if (_error is not null)
+        {
+            <div class="auth-error" role="alert">@_error</div>
+        }
+
+        <EditForm Model="_model" OnValidSubmit="SubmitAsync" FormName="RegisterForm">
+            <DataAnnotationsValidator />
+
+            <div class="form-group">
+                <label for="firstName">First name</label>
+                <InputText id="firstName" class="fc-input" type="text" autocomplete="given-name"
+                           @bind-Value="_model.FirstName" />
+                <ValidationMessage For="@(() => _model.FirstName)" />
+            </div>
+
+            <div class="form-group">
+                <label for="lastName">Last name</label>
+                <InputText id="lastName" class="fc-input" type="text" autocomplete="family-name"
+                           @bind-Value="_model.LastName" />
+                <ValidationMessage For="@(() => _model.LastName)" />
+            </div>
+
+            <div class="form-group">
+                <label for="email">Email address</label>
+                <InputText id="email" class="fc-input" type="email" autocomplete="email"
+                           @bind-Value="_model.Email" />
+                <ValidationMessage For="@(() => _model.Email)" />
+            </div>
+
+            <div class="form-group">
+                <label for="password">Password</label>
+                <InputText id="password" class="fc-input" type="password" autocomplete="new-password" aria-describedby="password-hint"
+                           @bind-Value="_model.Password" />
+                <ValidationMessage For="@(() => _model.Password)" />
+                <small class="password-hint" id="password-hint">
+                    Use at least 8 characters, including uppercase, lowercase, a number and a special character.
+                </small>
+            </div>
+
+            <div class="form-group">
+                <label for="confirmPassword">Confirm password</label>
+                <InputText id="confirmPassword" class="fc-input" type="password" autocomplete="new-password"
+                           @bind-Value="_model.ConfirmPassword" />
+                <ValidationMessage For="@(() => _model.ConfirmPassword)" />
+            </div>
+
+            <button type="submit" class="fc-button auth-button" disabled="@_isLoading">
+                @(_isLoading ? "Creating account…" : "Create account")
+            </button>
+        </EditForm>
+
+        <div class="auth-footer">
+            Already have an account? <a href="/login">Sign in</a>
+        </div>
+    </section>
+</div>
+
+@code {
+    private readonly RegisterDto _model = new();
+    private string? _error;
+    private bool _isLoading;
+
+    private async Task SubmitAsync()
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            var result = await AuthService.RegisterAsync(_model);
+            if (!result.Success)
+            {
+                _error = result.Message;
+                return;
+            }
+
+            _model.Password = string.Empty;
+            _model.ConfirmPassword = string.Empty;
+            Navigation.NavigateTo("/login?registered=true", replace: true);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}
