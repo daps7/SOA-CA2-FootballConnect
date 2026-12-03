@@ -39,6 +39,120 @@ public class StatisticsService(IStatisticsRepository statisticsRepository) : ISt
             .ToList();
     }
 
+    public async Task<IEnumerable<ClubStatisticsDto>> GetAllClubStatisticsAsync()
+    {
+        var clubs = await statisticsRepository.GetAllClubsAsync();
+        var matches = (await statisticsRepository.GetCompletedMatchesAsync()).ToList();
+
+        return clubs.Select(club => CalculateClubStatistics(club, matches))
+            .OrderBy(club => club.ClubName)
+            .ThenBy(club => club.ClubId)
+            .ToList();
+    }
+
+    public async Task<ClubStatisticsDto?> GetClubStatisticsAsync(int clubId)
+    {
+        var club = await statisticsRepository.GetClubByIdAsync(clubId);
+        if (club is null)
+        {
+            return null;
+        }
+
+        var matches = await statisticsRepository.GetCompletedMatchesAsync();
+        return CalculateClubStatistics(club, matches);
+    }
+
+    public async Task<IEnumerable<LeagueTableEntryDto>> GetLeagueTableAsync()
+    {
+        var statistics = await GetAllClubStatisticsAsync();
+
+        return statistics
+            .OrderByDescending(club => club.Points)
+            .ThenByDescending(club => club.GoalDifference)
+            .ThenByDescending(club => club.GoalsFor)
+            .ThenBy(club => club.ClubName)
+            .ThenBy(club => club.ClubId)
+            .Select((club, index) => new LeagueTableEntryDto
+            {
+                Position = index + 1,
+                ClubId = club.ClubId,
+                ClubName = club.ClubName,
+                Location = club.Location,
+                MatchesPlayed = club.MatchesPlayed,
+                Wins = club.Wins,
+                Draws = club.Draws,
+                Losses = club.Losses,
+                GoalsFor = club.GoalsFor,
+                GoalsAgainst = club.GoalsAgainst,
+                GoalDifference = club.GoalDifference,
+                Points = club.Points,
+                WinPercentage = club.WinPercentage,
+                CleanSheets = club.CleanSheets,
+                HomeWins = club.HomeWins,
+                AwayWins = club.AwayWins
+            })
+            .ToList();
+    }
+
+    private static ClubStatisticsDto CalculateClubStatistics(Club club, IEnumerable<Match> matches)
+    {
+        var statistics = new ClubStatisticsDto
+        {
+            ClubId = club.ClubId,
+            ClubName = club.Name,
+            Location = club.Location
+        };
+
+        var clubMatches = matches.Where(match => match.Status == MatchStatus.Completed &&
+            (match.HomeClubId == club.ClubId || match.AwayClubId == club.ClubId));
+
+        foreach (var match in clubMatches)
+        {
+            var isHome = match.HomeClubId == club.ClubId;
+            var opponentId = isHome ? match.AwayClubId : match.HomeClubId;
+            var goalsFor = match.Goals.Count(goal => goal.ClubId == club.ClubId);
+            var goalsAgainst = match.Goals.Count(goal => goal.ClubId == opponentId);
+
+            statistics.MatchesPlayed++;
+            statistics.GoalsFor += goalsFor;
+            statistics.GoalsAgainst += goalsAgainst;
+
+            if (goalsFor > goalsAgainst)
+            {
+                statistics.Wins++;
+                if (isHome)
+                {
+                    statistics.HomeWins++;
+                }
+                else
+                {
+                    statistics.AwayWins++;
+                }
+            }
+            else if (goalsFor == goalsAgainst)
+            {
+                statistics.Draws++;
+            }
+            else
+            {
+                statistics.Losses++;
+            }
+
+            if (goalsAgainst == 0)
+            {
+                statistics.CleanSheets++;
+            }
+        }
+
+        statistics.GoalDifference = statistics.GoalsFor - statistics.GoalsAgainst;
+        statistics.Points = statistics.Wins * 3 + statistics.Draws;
+        statistics.WinPercentage = statistics.MatchesPlayed == 0
+            ? 0
+            : Math.Round((double)statistics.Wins / statistics.MatchesPlayed * 100, 2);
+
+        return statistics;
+    }
+
     private static PlayerStatisticsDto CalculatePlayerStatistics(Player player)
     {
         var goals = player.Goals

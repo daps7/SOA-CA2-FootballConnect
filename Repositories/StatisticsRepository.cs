@@ -17,6 +17,25 @@ public class StatisticsRepository(ApplicationDbContext context) : IStatisticsRep
         return PlayersWithGoals().FirstOrDefaultAsync(player => player.PlayerId == playerId);
     }
 
+    public async Task<IEnumerable<Club>> GetAllClubsAsync()
+    {
+        return await context.Clubs.AsNoTracking().ToListAsync();
+    }
+
+    public Task<Club?> GetClubByIdAsync(int clubId)
+    {
+        return context.Clubs.AsNoTracking().FirstOrDefaultAsync(club => club.ClubId == clubId);
+    }
+
+    public async Task<IEnumerable<Match>> GetCompletedMatchesAsync()
+    {
+        return await context.Matches
+            .Where(match => match.Status == MatchStatus.Completed)
+            .Include(match => match.Goals)
+            .AsNoTracking()
+            .ToListAsync();
+    }
+
     private IQueryable<Player> PlayersWithGoals()
     {
         return context.Players

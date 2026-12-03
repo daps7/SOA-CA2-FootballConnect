@@ -298,6 +298,71 @@ public class ApiIntegrationTests : IAsyncLifetime
         Assert.Equal(status, response.StatusCode);
     }
 
+    [Fact]
+    public async Task ClubStatistics_ReflectsCompletedResultsAndRecalculatesStandings()
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var dundalk = new Club { Name = "Dundalk FC" };
+        var drogheda = new Club { Name = "Drogheda United" };
+        var shelbourne = new Club { Name = "Shelbourne" };
+        var scorer = new Player { FirstName = "James", LastName = "Murphy", Club = dundalk };
+        var homeWin = new Match { HomeClub = dundalk, AwayClub = drogheda, Status = MatchStatus.Completed };
+        var awayDraw = new Match { HomeClub = drogheda, AwayClub = dundalk, Status = MatchStatus.Completed };
+        var live = new Match { HomeClub = dundalk, AwayClub = shelbourne, Status = MatchStatus.InProgress };
+        context.Matches.Add(awayDraw);
+        context.Goals.AddRange(
+            new Goal { Match = homeWin, Club = dundalk, Player = scorer, Minute = 23 },
+            new Goal { Match = homeWin, Club = dundalk, Player = scorer, Minute = 67 },
+            new Goal { Match = live, Club = dundalk, Player = scorer, Minute = 34 });
+        await context.SaveChangesAsync();
+
+        SetToken((await RegisterPlayerAsync()).Token);
+
+        using var allResponse = await _client.GetAsync("/api/statistics/clubs");
+        var all = await ReadResponseAsync<ClubStatisticsDto[]>(allResponse, HttpStatusCode.OK);
+        Assert.Equal(3, all.Length);
+        var inactive = Assert.Single(all, club => club.ClubId == shelbourne.ClubId);
+        Assert.Equal(0, inactive.MatchesPlayed);
+        Assert.Equal(0, inactive.Points);
+        Assert.Equal(0, inactive.WinPercentage);
+
+        using var clubResponse = await _client.GetAsync($"/api/statistics/clubs/{dundalk.ClubId}");
+        var club = await ReadResponseAsync<ClubStatisticsDto>(clubResponse, HttpStatusCode.OK);
+        Assert.Equal((2, 1, 1, 0), (club.MatchesPlayed, club.Wins, club.Draws, club.Losses));
+        Assert.Equal((2, 0, 2, 4), (club.GoalsFor, club.GoalsAgainst, club.GoalDifference, club.Points));
+        Assert.Equal((1, 0, 2, 50.0), (club.HomeWins, club.AwayWins, club.CleanSheets, club.WinPercentage));
+
+        using var tableResponse = await _client.GetAsync("/api/statistics/league-table");
+        var table = await ReadResponseAsync<LeagueTableEntryDto[]>(tableResponse, HttpStatusCode.OK);
+        Assert.Equal(new[] { (1, dundalk.ClubId, 4), (2, drogheda.ClubId, 1), (3, shelbourne.ClubId, 0) },
+            table.Select(entry => (entry.Position, entry.ClubId, entry.Points)));
+        Assert.Equal((1, 2, -2), (table[1].Losses, table[1].GoalsAgainst, table[1].GoalDifference));
+
+        live.Status = MatchStatus.Completed;
+        await context.SaveChangesAsync();
+
+        using var refreshedResponse = await _client.GetAsync("/api/statistics/league-table");
+        var refreshed = await ReadResponseAsync<LeagueTableEntryDto[]>(refreshedResponse, HttpStatusCode.OK);
+        Assert.Equal(7, refreshed[0].Points);
+        Assert.Equal(3, refreshed[0].GoalsFor);
+    }
+
+    [Theory]
+    [InlineData("/api/statistics/league-table", false, HttpStatusCode.Unauthorized)]
+    [InlineData("/api/statistics/clubs/999", true, HttpStatusCode.NotFound)]
+    public async Task ClubStatistics_ReturnsExpectedError(string route, bool authenticated, HttpStatusCode status)
+    {
+        if (authenticated)
+        {
+            SetToken((await RegisterPlayerAsync()).Token);
+        }
+
+        using var response = await _client.GetAsync(route);
+
+        Assert.Equal(status, response.StatusCode);
+    }
+
     private static RegisterDto CreateRegistration() => new()
     {
         FirstName = "James",

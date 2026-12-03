@@ -9,4 +9,10 @@ public interface IStatisticsService
     Task<PlayerStatisticsDto?> GetPlayerStatisticsAsync(int playerId);
 
     Task<IEnumerable<PlayerStatisticsDto>> GetTopScorersAsync(int limit);
+
+    Task<IEnumerable<ClubStatisticsDto>> GetAllClubStatisticsAsync();
+
+    Task<ClubStatisticsDto?> GetClubStatisticsAsync(int clubId);
+
+    Task<IEnumerable<LeagueTableEntryDto>> GetLeagueTableAsync();
 }
