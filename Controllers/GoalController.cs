@@ -12,10 +12,12 @@ namespace FootballConnect.Controllers;
 public class GoalController : ControllerBase
 {
     private readonly IGoalService _goalService;
+    private readonly IClubAccessService _clubAccessService;
 
-    public GoalController(IGoalService goalService)
+    public GoalController(IGoalService goalService, IClubAccessService clubAccessService)
     {
         _goalService = goalService;
+        _clubAccessService = clubAccessService;
     }
 
     [HttpGet]
@@ -33,9 +35,14 @@ public class GoalController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = RoleNames.Admin)]
+    [Authorize(Roles = RoleNames.AdminOrManager)]
     public async Task<IActionResult> Create(CreateGoalDto dto)
     {
+        if (!User.IsInRole(RoleNames.Admin) && !await _clubAccessService.CanManageMatchAsync(User, dto.MatchId))
+        {
+            return Forbid();
+        }
+
         try
         {
             var goal = await _goalService.CreateAsync(dto);
@@ -56,9 +63,21 @@ public class GoalController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = RoleNames.Admin)]
+    [Authorize(Roles = RoleNames.AdminOrManager)]
     public async Task<IActionResult> Update(int id, UpdateGoalDto dto)
     {
+        var goal = await _goalService.GetByIdAsync(id);
+        if (goal is null)
+        {
+            return NotFound();
+        }
+
+        if (!await _clubAccessService.CanManageGoalAsync(User, id))
+        {
+            return Forbid();
+        }
+
+
         try
         {
             var updated = await _goalService.UpdateAsync(id, dto);
@@ -75,9 +94,21 @@ public class GoalController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = RoleNames.Admin)]
+    [Authorize(Roles = RoleNames.AdminOrManager)]
     public async Task<IActionResult> Delete(int id)
     {
+        var goal = await _goalService.GetByIdAsync(id);
+        if (goal is null)
+        {
+            return NotFound();
+        }
+
+        if (!await _clubAccessService.CanManageGoalAsync(User, id))
+        {
+            return Forbid();
+        }
+
+
         var deleted = await _goalService.DeleteAsync(id);
         return deleted ? NoContent() : NotFound();
     }

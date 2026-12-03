@@ -15,9 +15,12 @@ public class ClubController : ControllerBase
 {
     private readonly IClubService _clubService;
 
-    public ClubController(IClubService clubService)
+    private readonly IClubAccessService _clubAccessService;
+
+    public ClubController(IClubService clubService, IClubAccessService clubAccessService)
     {
         _clubService = clubService;
+        _clubAccessService = clubAccessService;
     }
 
     [HttpGet]
@@ -51,9 +54,19 @@ public class ClubController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
-    [Authorize(Roles = RoleNames.Admin)]
+    [Authorize(Roles = RoleNames.AdminOrManager)]
     public async Task<IActionResult> Update(int id, UpdateClubDto clubDto)
     {
+        if (await _clubService.GetByIdAsync(id) is null)
+        {
+            return NotFound();
+        }
+
+        if (!await _clubAccessService.CanManageClubAsync(User, id))
+        {
+            return Forbid();
+        }
+
         var updated = await _clubService.UpdateAsync(id, clubDto);
 
         if (!updated)

@@ -111,6 +111,7 @@ builder.Services.AddScoped<IGoalService, GoalService>();
 
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IClubAccessService, ClubAccessService>();
 
 var app = builder.Build();
 

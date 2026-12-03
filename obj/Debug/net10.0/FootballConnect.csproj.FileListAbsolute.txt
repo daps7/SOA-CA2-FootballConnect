@@ -156,3 +156,4 @@ C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\Microsoft
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\Microsoft.IdentityModel.Protocols.OpenIdConnect.dll
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\Microsoft.IdentityModel.Tokens.dll
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\System.IdentityModel.Tokens.Jwt.dll
+C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\FootballConnect.ResourceAuthorisation.postman_collection.json

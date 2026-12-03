@@ -11,7 +11,7 @@ namespace FootballConnect.Controllers;
 [ApiController]
 [Route("api/players")]
 [Authorize]
-public class PlayerController(IPlayerService playerService) : ControllerBase
+public class PlayerController(IPlayerService playerService, IClubAccessService clubAccessService) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IEnumerable<PlayerDto>>> GetAll()
@@ -40,9 +40,14 @@ public class PlayerController(IPlayerService playerService) : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = RoleNames.Admin)]
+    [Authorize(Roles = RoleNames.AdminOrManager)]
     public async Task<ActionResult<PlayerDto>> Create(CreatePlayerDto dto)
     {
+        if (!await clubAccessService.CanManageClubAsync(User, dto.ClubId))
+        {
+            return Forbid();
+        }
+
         try
         {
             var player = await playerService.CreateAsync(dto);
@@ -55,9 +60,22 @@ public class PlayerController(IPlayerService playerService) : ControllerBase
     }
 
     [HttpPut("{id:int}")]
-    [Authorize(Roles = RoleNames.Admin)]
+    [Authorize(Roles = RoleNames.AdminOrManager)]
     public async Task<IActionResult> Update(int id, UpdatePlayerDto dto)
     {
+        var player = await playerService.GetByIdAsync(id);
+        if (player is null)
+        {
+            return NotFound();
+        }
+
+        if (!await clubAccessService.CanManagePlayerAsync(User, id) ||
+            !await clubAccessService.CanManageClubAsync(User, dto.ClubId))
+        {
+            return Forbid();
+        }
+
+
         try
         {
             return await playerService.UpdateAsync(id, dto) ? NoContent() : NotFound();
@@ -69,9 +87,21 @@ public class PlayerController(IPlayerService playerService) : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
-    [Authorize(Roles = RoleNames.Admin)]
+    [Authorize(Roles = RoleNames.AdminOrManager)]
     public async Task<IActionResult> Delete(int id)
     {
+        var player = await playerService.GetByIdAsync(id);
+        if (player is null)
+        {
+            return NotFound();
+        }
+
+        if (!await clubAccessService.CanManagePlayerAsync(User, id))
+        {
+            return Forbid();
+        }
+
+
         try
         {
             return await playerService.DeleteAsync(id) ? NoContent() : NotFound();

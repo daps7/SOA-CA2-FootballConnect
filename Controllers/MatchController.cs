@@ -1,6 +1,7 @@
 using FootballConnect.Constants;
 using FootballConnect.DTOs;
 using FootballConnect.Interfaces;
+using FootballConnect.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,10 +13,12 @@ namespace FootballConnect.Controllers;
 public class MatchController : ControllerBase
 {
     private readonly IMatchService _matchService;
+    private readonly IClubAccessService _clubAccessService;
 
-    public MatchController(IMatchService matchService)
+    public MatchController(IMatchService matchService, IClubAccessService clubAccessService)
     {
         _matchService = matchService;
+        _clubAccessService = clubAccessService;
     }
 
     [HttpGet]
@@ -32,9 +35,15 @@ public class MatchController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = RoleNames.Admin)]
+    [Authorize(Roles = RoleNames.AdminOrManager)]
     public async Task<IActionResult> Create(CreateMatchDto dto)
     {
+        if (!await _clubAccessService.CanManageClubAsync(User, dto.HomeClubId) &&
+            !await _clubAccessService.CanManageClubAsync(User, dto.AwayClubId))
+        {
+            return Forbid();
+        }
+
         try
         {
             var match = await _matchService.CreateAsync(dto);
@@ -51,9 +60,27 @@ public class MatchController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = RoleNames.Admin)]
+    [Authorize(Roles = RoleNames.AdminOrManager)]
     public async Task<IActionResult> Update(int id, UpdateMatchDto dto)
     {
+        var match = await _matchService.GetByIdAsync(id);
+        if (match is null)
+        {
+            return NotFound();
+        }
+
+        if (!await _clubAccessService.CanManageMatchAsync(User, id))
+        {
+            return Forbid();
+        }
+
+        if (!User.IsInRole(RoleNames.Admin) &&
+            (match.HomeClubId != dto.HomeClubId || match.AwayClubId != dto.AwayClubId))
+        {
+            return Forbid();
+        }
+
+
         try
         {
             var updated = await _matchService.UpdateAsync(id, dto);
@@ -74,9 +101,26 @@ public class MatchController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = RoleNames.Admin)]
+    [Authorize(Roles = RoleNames.AdminOrManager)]
     public async Task<IActionResult> Delete(int id)
     {
+        var match = await _matchService.GetByIdAsync(id);
+        if (match is null)
+        {
+            return NotFound();
+        }
+
+        if (!await _clubAccessService.CanManageMatchAsync(User, id))
+        {
+            return Forbid();
+        }
+
+        if (!User.IsInRole(RoleNames.Admin) && match.Status != MatchStatus.Scheduled)
+        {
+            return Conflict("Managers can only delete scheduled matches.");
+        }
+
+
         var deleted = await _matchService.DeleteAsync(id);
         return deleted ? NoContent() : NotFound();
     }
