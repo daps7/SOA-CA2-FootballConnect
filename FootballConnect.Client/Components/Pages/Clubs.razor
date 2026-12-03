@@ -69,7 +69,7 @@
                                 <td>
                                     <div class="club-cell">
                                         <span class="club-avatar" aria-hidden="true">@GetClubInitials(club.Name)</span>
-                                        <strong>@club.Name</strong>
+                                        <a class="profile-link" href="@($"/clubs/{club.ClubId}")">@club.Name</a>
                                     </div>
                                 </td>
                                 <td>@club.Location</td>

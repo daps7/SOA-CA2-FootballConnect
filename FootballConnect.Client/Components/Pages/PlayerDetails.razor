@@ -1,0 +1,222 @@
+@page "/players/{PlayerId:int}"
+@attribute [Authorize]
+@using System.Net
+@using System.Text.Json
+@inject PlayerService PlayerService
+@inject StatisticsService StatisticsService
+@inject GoalService GoalService
+@inject MatchService MatchService
+
+<PageTitle>Player Profile | FootballConnect</PageTitle>
+
+<a href="/players" class="view-link">‹ Back to players</a>
+<div class="dashboard-header">
+    <h1>Player Profile</h1>
+    <button type="button" class="fc-secondary-button" disabled="@_isLoading" @onclick="LoadAsync">Refresh</button>
+</div>
+
+@if (_isLoading)
+{
+    <div class="content-card loading-state" role="status">
+        <div class="fc-spinner" aria-hidden="true"></div>
+        <p>Loading player profile…</p>
+    </div>
+}
+else if (_error is not null)
+{
+    <div class="auth-error" role="alert">@_error</div>
+}
+else if (_player is { } player && _statistics is { } stats)
+{
+    var name = $"{player.FirstName} {player.LastName}";
+    <section class="profile-hero">
+        <span class="profile-avatar" aria-hidden="true">@Initials(name)</span>
+        <div class="profile-information">
+            <h2>@name</h2>
+            <a class="profile-club-link" href="@($"/clubs/{player.ClubId}")">@player.ClubName</a>
+            <span class="profile-position">@player.Position</span>
+        </div>
+    </section>
+
+    <div class="dashboard-grid">
+        @foreach (var (label, value) in new[]
+        {
+            ("Career goals", stats.TotalGoals),
+            ("Matches scored in", stats.MatchesScoredIn),
+            ("First-half goals", stats.FirstHalfGoals),
+            ("Second-half goals", stats.SecondHalfGoals)
+        })
+        {
+            <div class="stat-card">
+                <div class="stat-label">@label</div>
+                <div class="stat-value">@value</div>
+            </div>
+        }
+    </div>
+
+    <div class="profile-content-grid">
+        <section class="content-card">
+            <h2>Career goals by club</h2>
+            @if (stats.GoalsByClub.Count == 0)
+            {
+                <p class="empty-state">No career goals recorded.</p>
+            }
+            else
+            {
+                @foreach (var club in stats.GoalsByClub)
+                {
+                    <div class="scorer-item" @key="club.ClubId">
+                        <div class="scorer-details">
+                            <a class="profile-link" href="@($"/clubs/{club.ClubId}")">@club.ClubName</a>
+                            <strong>@club.TotalGoals goal@(club.TotalGoals == 1 ? "" : "s")</strong>
+                        </div>
+                        <div class="scorer-progress" aria-hidden="true">
+                            <div class="scorer-progress-fill" style="@PercentageStyle(club.TotalGoals, stats.TotalGoals)"></div>
+                        </div>
+                    </div>
+                }
+            }
+        </section>
+
+        <section class="content-card">
+            <h2>Goalscoring breakdown</h2>
+            <dl class="profile-stat-list">
+                <div><dt>First-half goals</dt><dd>@stats.FirstHalfGoals</dd></div>
+                <div><dt>Second-half goals</dt><dd>@stats.SecondHalfGoals</dd></div>
+                <div><dt>Stoppage-time goals</dt><dd>@stats.StoppageTimeGoals</dd></div>
+                <div><dt>Total career goals</dt><dd>@stats.TotalGoals</dd></div>
+            </dl>
+        </section>
+    </div>
+
+    <section class="content-card">
+        <h2 id="goal-history">Goalscoring history</h2>
+        <p class="page-description">Goals recorded in completed matches.</p>
+        @if (_history.Count == 0)
+        {
+            <p class="empty-state">This player has no completed match goals.</p>
+        }
+        else
+        {
+            <div class="table-container">
+                <table class="fc-table statistics-table" aria-labelledby="goal-history">
+                    <thead>
+                        <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col">Scoring club</th>
+                            <th scope="col">Opposition</th>
+                            <th scope="col">Minute</th>
+                            <th scope="col">Match</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var (goal, match) in _history)
+                        {
+                            <tr @key="goal.GoalId">
+                                <td>@match.MatchDate.ToString("dd MMM yyyy")</td>
+                                <td><a class="profile-link" href="@($"/clubs/{goal.ClubId}")">@goal.ClubName</a></td>
+                                <td>@(goal.ClubId == match.HomeClubId ? match.AwayClubName : match.HomeClubName)</td>
+                                <td>@GoalMinute(goal)</td>
+                                <td><a class="view-link" href="@($"/matches/{match.MatchId}")">View match</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    private PlayerDto? _player;
+    private PlayerStatisticsDto? _statistics;
+    private List<(GoalDto Goal, MatchDto Match)> _history = [];
+
+    [Parameter] public int PlayerId { get; set; }
+    private bool _isLoading;
+    private string? _error;
+    private int _loadVersion;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var version = ++_loadVersion;
+        var id = PlayerId;
+        _isLoading = true;
+        _error = null;
+        string? error = null;
+
+        try
+        {
+            var playerTask = PlayerService.GetByIdAsync(id);
+            var statisticsTask = StatisticsService.GetPlayerStatisticsAsync(id);
+            var goalsTask = GoalService.GetByPlayerIdAsync(id);
+            var matchesTask = MatchService.GetAllAsync();
+            await Task.WhenAll(playerTask, statisticsTask, goalsTask, matchesTask);
+
+            var player = await playerTask;
+            var statistics = await statisticsTask;
+            if (player is null || statistics is null)
+            {
+                error = player is null ? "Player could not be found." : "Player statistics are unavailable.";
+                return;
+            }
+
+            var matches = (await matchesTask).Where(match => match.Status == MatchStatus.Completed);
+            var history = (await goalsTask).Join(matches, goal => goal.MatchId, match => match.MatchId,
+                    (goal, match) => (Goal: goal, Match: match))
+                .OrderByDescending(entry => entry.Match.MatchDate)
+                .ThenByDescending(entry => entry.Goal.Minute)
+                .ThenByDescending(entry => entry.Goal.StoppageTime)
+                .ThenByDescending(entry => entry.Goal.GoalId)
+                .ToList();
+
+            if (version == _loadVersion)
+            {
+                _player = player;
+                _statistics = statistics;
+                _history = history;
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            error = "Your session has expired. Please sign in again.";
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.StatusCode switch
+            {
+                HttpStatusCode.NotFound => "Player could not be found.",
+                HttpStatusCode.Unauthorized => "Your session has expired. Please sign in again.",
+                _ => "Unable to retrieve player information. Try refreshing."
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            error = "The request timed out. Please try again.";
+        }
+        catch (JsonException)
+        {
+            error = "The API returned an unexpected response.";
+        }
+        finally
+        {
+            if (version == _loadVersion)
+            {
+                _error = error;
+                _isLoading = false;
+            }
+        }
+    }
+
+    private static string Initials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2).Select(word => char.ToUpperInvariant(word[0])));
+
+    private static string PercentageStyle(int value, int total) =>
+        FormattableString.Invariant($"width: {(total == 0 ? 0 : 100.0 * value / total):0.##}%");
+
+    private static string GoalMinute(GoalDto goal) =>
+        goal.StoppageTime > 0 ? $"{goal.Minute}+{goal.StoppageTime}′" : $"{goal.Minute}′";
+}

@@ -79,7 +79,7 @@ else if (_error is null)
                                     <div class="club-cell">
                                         <span class="club-avatar" aria-hidden="true">@Initials(club.ClubName)</span>
                                         <div>
-                                            @club.ClubName
+                                            <a class="profile-link" href="@($"/clubs/{club.ClubId}")">@club.ClubName</a>
                                             @if (isMyClub)
                                             {
                                                 <small class="your-club-label">Your club</small>

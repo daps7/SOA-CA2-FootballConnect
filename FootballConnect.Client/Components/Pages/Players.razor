@@ -85,7 +85,7 @@
                                 <td>
                                     <div class="club-cell">
                                         <span class="player-avatar" aria-hidden="true">@GetPlayerInitials(player)</span>
-                                        <strong>@FullName(player)</strong>
+                                        <a class="profile-link" href="@($"/players/{player.PlayerId}")">@FullName(player)</a>
                                     </div>
                                 </td>
                                 <td><span class="position-label @GetPositionClass(player.Position)">@player.Position</span></td>

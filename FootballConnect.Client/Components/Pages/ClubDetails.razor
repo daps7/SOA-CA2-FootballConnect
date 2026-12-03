@@ -1,0 +1,257 @@
+@page "/clubs/{ClubId:int}"
+@attribute [Authorize]
+@using System.Net
+@using System.Text.Json
+@inject ClubService ClubService
+@inject PlayerService PlayerService
+@inject MatchService MatchService
+@inject StatisticsService StatisticsService
+
+<PageTitle>Club Profile | FootballConnect</PageTitle>
+
+<a href="/clubs" class="view-link">‹ Back to clubs</a>
+<div class="dashboard-header">
+    <h1>Club Profile</h1>
+    <button type="button" class="fc-secondary-button" disabled="@_isLoading" @onclick="LoadAsync">Refresh</button>
+</div>
+
+@if (_isLoading)
+{
+    <div class="content-card loading-state" role="status">
+        <div class="fc-spinner" aria-hidden="true"></div>
+        <p>Loading club profile…</p>
+    </div>
+}
+else if (_error is not null)
+{
+    <div class="auth-error" role="alert">@_error</div>
+}
+else if (_club is { } club && _statistics is { } stats)
+{
+    <section class="profile-hero">
+        <span class="profile-avatar" aria-hidden="true">@Initials(club.Name)</span>
+        <div class="profile-information">
+            <h2>@club.Name</h2>
+            <p>@club.Location</p>
+            <span class="profile-position">@_players.Count registered @(_players.Count == 1 ? "player" : "players")</span>
+        </div>
+    </section>
+
+    <div class="profile-stat-grid">
+        @foreach (var (label, value) in new[]
+        {
+            ("Matches played", stats.MatchesPlayed.ToString()),
+            ("Points", stats.Points.ToString()),
+            ("Win percentage", $"{stats.WinPercentage:0.##}%"),
+            ("Goals scored", stats.GoalsFor.ToString()),
+            ("Goals conceded", stats.GoalsAgainst.ToString()),
+            ("Clean sheets", stats.CleanSheets.ToString())
+        })
+        {
+            <div class="stat-card">
+                <div class="stat-label">@label</div>
+                <div class="stat-value">@value</div>
+            </div>
+        }
+    </div>
+
+    <div class="profile-content-grid">
+        <section class="content-card">
+            <h2>Match performance</h2>
+            @if (stats.MatchesPlayed == 0)
+            {
+                <p class="empty-state">No completed matches.</p>
+            }
+            else
+            {
+                <div class="performance-bar" aria-hidden="true">
+                    <div class="performance-wins" style="@PercentageStyle(stats.Wins, stats.MatchesPlayed)"></div>
+                    <div class="performance-draws" style="@PercentageStyle(stats.Draws, stats.MatchesPlayed)"></div>
+                    <div class="performance-losses" style="@PercentageStyle(stats.Losses, stats.MatchesPlayed)"></div>
+                </div>
+                <div class="performance-legend">
+                    <span class="positive-stat">@stats.Wins Wins</span>
+                    <span>@stats.Draws Draws</span>
+                    <span class="negative-stat">@stats.Losses Losses</span>
+                </div>
+            }
+        </section>
+
+        <section class="content-card">
+            <h2>Additional statistics</h2>
+            <dl class="profile-stat-list">
+                <div><dt>Home wins</dt><dd>@stats.HomeWins</dd></div>
+                <div><dt>Away wins</dt><dd>@stats.AwayWins</dd></div>
+                <div><dt>Goal difference</dt><dd>@stats.GoalDifference.ToString("+0;-0;0")</dd></div>
+            </dl>
+        </section>
+    </div>
+
+    <section class="content-card">
+        <h2>Recent results</h2>
+        @if (_results.Count == 0)
+        {
+            <p class="empty-state">No completed matches.</p>
+        }
+        @foreach (var match in _results)
+        {
+            var isHome = match.HomeClubId == club.ClubId;
+            var (goalsFor, goalsAgainst) = isHome ? (match.HomeScore, match.AwayScore) : (match.AwayScore, match.HomeScore);
+            var (result, cssClass, label) = goalsFor.CompareTo(goalsAgainst) switch
+            {
+                > 0 => ("W", "form-win", "Win"),
+                < 0 => ("L", "form-loss", "Loss"),
+                _ => ("D", "form-draw", "Draw")
+            };
+            <div class="profile-match-row" @key="match.MatchId">
+                <span class="form-result @cssClass" aria-label="@label">@result</span>
+                <div class="profile-match-info">
+                    <a class="profile-link" href="@($"/clubs/{(isHome ? match.AwayClubId : match.HomeClubId)}")">
+                        @(isHome ? match.AwayClubName : match.HomeClubName)
+                    </a>
+                    <small>@match.MatchDate.ToString("dd MMM yyyy") · @(isHome ? "Home" : "Away")</small>
+                </div>
+                <strong class="profile-match-score">@goalsFor – @goalsAgainst</strong>
+                <a class="view-link" href="@($"/matches/{match.MatchId}")">Details</a>
+            </div>
+        }
+    </section>
+
+    <section class="content-card">
+        <h2>Upcoming fixtures</h2>
+        @if (_fixtures.Count == 0)
+        {
+            <p class="empty-state">No upcoming fixtures.</p>
+        }
+        @foreach (var match in _fixtures)
+        {
+            var isHome = match.HomeClubId == club.ClubId;
+            <div class="profile-match-row" @key="match.MatchId">
+                <div class="profile-match-info">
+                    <a class="profile-link" href="@($"/clubs/{(isHome ? match.AwayClubId : match.HomeClubId)}")">
+                        @(isHome ? match.AwayClubName : match.HomeClubName)
+                    </a>
+                    <small>@match.MatchDate.ToString("dd MMM yyyy · HH:mm") · @match.Venue</small>
+                </div>
+                <span>@(isHome ? "Home" : "Away")</span>
+                <a class="view-link" href="@($"/matches/{match.MatchId}")">Details</a>
+            </div>
+        }
+    </section>
+
+    <section class="content-card">
+        <h2 id="current-squad">Current squad</h2>
+        @if (_players.Count == 0)
+        {
+            <p class="empty-state">No players registered.</p>
+        }
+        else
+        {
+            <div class="table-container">
+                <table class="fc-table statistics-table" aria-labelledby="current-squad">
+                    <thead><tr><th scope="col">Player</th><th scope="col">Position</th></tr></thead>
+                    <tbody>
+                        @foreach (var player in _players)
+                        {
+                            <tr @key="player.PlayerId">
+                                <td><a class="profile-link" href="@($"/players/{player.PlayerId}")">@player.FirstName @player.LastName</a></td>
+                                <td>@player.Position</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    private ClubDto? _club;
+    private ClubStatisticsDto? _statistics;
+    private List<PlayerDto> _players = [];
+    private List<MatchDto> _results = [];
+    private List<MatchDto> _fixtures = [];
+
+    [Parameter] public int ClubId { get; set; }
+    private bool _isLoading;
+    private string? _error;
+    private int _loadVersion;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var version = ++_loadVersion;
+        var id = ClubId;
+        _isLoading = true;
+        _error = null;
+        string? error = null;
+
+        try
+        {
+            var clubTask = ClubService.GetByIdAsync(id);
+            var statisticsTask = StatisticsService.GetClubStatisticsAsync(id);
+            var playersTask = PlayerService.GetByClubIdAsync(id);
+            var matchesTask = MatchService.GetByClubIdAsync(id);
+            await Task.WhenAll(clubTask, statisticsTask, playersTask, matchesTask);
+
+            var club = await clubTask;
+            var statistics = await statisticsTask;
+            if (club is null || statistics is null)
+            {
+                error = club is null ? "Club could not be found." : "Club statistics are unavailable.";
+                return;
+            }
+
+            var matches = await matchesTask;
+
+            if (version == _loadVersion)
+            {
+                _club = club;
+                _statistics = statistics;
+                _players = (await playersTask).OrderBy(player => player.LastName).ThenBy(player => player.FirstName)
+                    .ThenBy(player => player.PlayerId).ToList();
+                _results = matches.Where(match => match.Status == MatchStatus.Completed)
+                    .OrderByDescending(match => match.MatchDate).ThenByDescending(match => match.MatchId).Take(5).ToList();
+                _fixtures = matches.Where(match => match.Status == MatchStatus.Scheduled)
+                    .OrderBy(match => match.MatchDate).ThenBy(match => match.MatchId).Take(5).ToList();
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            error = "Your session has expired. Please sign in again.";
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.StatusCode switch
+            {
+                HttpStatusCode.NotFound => "Club could not be found.",
+                HttpStatusCode.Unauthorized => "Your session has expired. Please sign in again.",
+                _ => "Unable to retrieve club information. Try refreshing."
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            error = "The request timed out. Please try again.";
+        }
+        catch (JsonException)
+        {
+            error = "The API returned an unexpected response.";
+        }
+        finally
+        {
+            if (version == _loadVersion)
+            {
+                _error = error;
+                _isLoading = false;
+            }
+        }
+    }
+
+    private static string Initials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2).Select(word => char.ToUpperInvariant(word[0])));
+
+    private static string PercentageStyle(int value, int total) =>
+        FormattableString.Invariant($"width: {(total == 0 ? 0 : 100.0 * value / total):0.##}%");
+}

@@ -25,7 +25,7 @@
     <section class="top-scorer-hero">
         <div>
             <p class="top-scorer-label">Leading goalscorer</p>
-            <h2>@leader.PlayerName</h2>
+            <h2><a class="profile-club-link" href="@($"/players/{leader.PlayerId}")">@leader.PlayerName</a></h2>
             <p>@leader.ClubName · @leader.Position</p>
         </div>
         <div class="top-scorer-total">
@@ -97,7 +97,7 @@ else if (_error is null)
                                 <th scope="row">
                                     <div class="club-cell">
                                         <span class="player-avatar" aria-hidden="true">@Initials(player.PlayerName)</span>
-                                        @player.PlayerName
+                                        <a class="profile-link" href="@($"/players/{player.PlayerId}")">@player.PlayerName</a>
                                     </div>
                                 </th>
                                 <td>@player.ClubName</td>
