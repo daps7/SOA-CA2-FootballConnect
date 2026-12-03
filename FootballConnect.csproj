@@ -19,4 +19,13 @@
         </PackageReference>
     </ItemGroup>
 
+
+    
+    <ItemGroup>
+        <Compile Remove="FootballConnect.Tests/**" />
+        <Content Remove="FootballConnect.Tests/**" />
+        <EmbeddedResource Remove="FootballConnect.Tests/**" />
+        <None Remove="FootballConnect.Tests/**" />
+    </ItemGroup>
+
 </Project>
