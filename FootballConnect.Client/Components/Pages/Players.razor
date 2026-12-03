@@ -1,0 +1,445 @@
+@page "/players"
+@attribute [Authorize]
+@using System.Net
+@using System.Text.Json
+@inject PlayerService PlayerService
+@inject ClubService ClubService
+@inject CustomAuthenticationStateProvider AuthState
+
+<PageTitle>Players | FootballConnect</PageTitle>
+
+<div class="dashboard-header">
+    <div>
+        <h1>Players</h1>
+        <p class="page-description">View and manage registered football players.</p>
+    </div>
+    @if (IsAdmin || ManagerClubId.HasValue)
+    {
+        <button type="button" class="fc-button" @onclick="OpenCreateForm" disabled="@(IsBusy || !AvailableClubs.Any())">+ Add player</button>
+    }
+</div>
+
+@if (_success is not null)
+{
+    <div class="fc-success" role="status">@_success</div>
+}
+@if (_loadError is not null)
+{
+    <div class="auth-error" role="alert">@_loadError</div>
+}
+
+<section class="content-card" aria-label="Registered players">
+    <div class="player-toolbar">
+        <input class="fc-input search-input" type="search" aria-label="Search players"
+               placeholder="Search by name or position..." @bind="_search" @bind:event="oninput" />
+        <select class="fc-input filter-select" aria-label="Filter by club" @bind="_clubFilter">
+            <option value="0">All clubs</option>
+            @foreach (var club in _clubs)
+            {
+                <option value="@club.ClubId">@club.Name</option>
+            }
+        </select>
+        <select class="fc-input filter-select" aria-label="Filter by position" @bind="_positionFilter">
+            <option value="">All positions</option>
+            @foreach (var position in FilterPositions)
+            {
+                <option value="@position">@position</option>
+            }
+        </select>
+        <button type="button" class="fc-secondary-button" @onclick="RefreshAsync" disabled="@IsBusy">Refresh</button>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="loading-state" role="status">
+            <div class="fc-spinner" aria-hidden="true"></div>
+            <p>Loading players...</p>
+        </div>
+    }
+    else if (_hasLoaded)
+    {
+        var filtered = GetFilteredPlayers();
+        @if (filtered.Count == 0)
+        {
+            <p class="empty-state">No players found.</p>
+        }
+        else
+        {
+            <p class="record-count">@(filtered.Count == 1 ? "1 player found" : $"{filtered.Count} players found")</p>
+            <div class="table-container">
+                <table class="fc-table" aria-label="Players">
+                    <thead>
+                        <tr>
+                            <th scope="col">ID</th>
+                            <th scope="col">Player name</th>
+                            <th scope="col">Position</th>
+                            <th scope="col">Club</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var player in filtered)
+                        {
+                            <tr @key="player.PlayerId">
+                                <td>@player.PlayerId</td>
+                                <td>
+                                    <div class="club-cell">
+                                        <span class="player-avatar" aria-hidden="true">@GetPlayerInitials(player)</span>
+                                        <strong>@FullName(player)</strong>
+                                    </div>
+                                </td>
+                                <td><span class="position-label @GetPositionClass(player.Position)">@player.Position</span></td>
+                                <td>@player.ClubName</td>
+                                <td>
+                                    <div class="table-actions">
+                                        @if (CanEditPlayer(player))
+                                        {
+                                            <button type="button" class="fc-edit-button" disabled="@IsBusy"
+                                                    aria-label="@($"Edit {FullName(player)}")" @onclick="() => OpenEditForm(player)">Edit</button>
+                                        }
+                                        else
+                                        {
+                                            <span class="read-only-label">Read only</span>
+                                        }
+
+                                        @if (CanEditPlayer(player))
+                                        {
+                                            <button type="button" class="fc-delete-button" disabled="@IsBusy"
+                                                    aria-label="@($"Delete {FullName(player)}")" @onclick="() => OpenDeleteConfirmation(player)">Delete</button>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</section>
+
+@if (_form is not null || _playerToDelete is not null)
+{
+    <div class="fc-modal-overlay">
+        <section class="fc-modal" role="dialog" aria-modal="true" aria-labelledby="player-dialog-title">
+            <div class="modal-header">
+                <h2 id="player-dialog-title">@(_playerToDelete is not null ? "Delete player" : _playerToEdit is not null ? "Edit player" : "Add new player")</h2>
+                <button type="button" class="modal-close" aria-label="Close dialog"
+                        disabled="@_isSaving" @onclick="CloseDialog">&times;</button>
+            </div>
+
+            @if (_dialogError is not null)
+            {
+                <div class="auth-error" role="alert">@_dialogError</div>
+            }
+
+            @if (_form is { } form)
+            {
+                <EditForm Model="form" OnValidSubmit="SavePlayerAsync" FormName="PlayerForm">
+                    <DataAnnotationsValidator />
+
+                    <div class="form-group">
+                        <label for="firstName">First name</label>
+                        <InputText id="firstName" class="fc-input" @bind-Value="form.FirstName" />
+                        <ValidationMessage For="@(() => form.FirstName)" />
+                    </div>
+                    <div class="form-group">
+                        <label for="lastName">Last name</label>
+                        <InputText id="lastName" class="fc-input" @bind-Value="form.LastName" />
+                        <ValidationMessage For="@(() => form.LastName)" />
+                    </div>
+                    <div class="form-group">
+                        <label for="position">Position</label>
+                        <InputSelect id="position" class="fc-input" @bind-Value="form.Position">
+                            <option value="">Select position</option>
+                            @foreach (var position in StandardPositions)
+                            {
+                                <option value="@position">@position</option>
+                            }
+                            @if (_playerToEdit is { } original && !string.IsNullOrWhiteSpace(original.Position) &&
+                                 !StandardPositions.Contains(original.Position))
+                            {
+                                <option value="@original.Position">@original.Position</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => form.Position)" />
+                    </div>
+                    <div class="form-group">
+                        <label for="club">Football club</label>
+                        <InputSelect id="club" class="fc-input" disabled="@(!IsAdmin)" @bind-Value="form.ClubId">
+                            <option value="0">Select club</option>
+                            @foreach (var club in AvailableClubs)
+                            {
+                                <option value="@club.ClubId">@club.Name</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => form.ClubId)" />
+                    </div>
+                    <div class="modal-actions">
+                        <button type="button" class="fc-secondary-button" disabled="@_isSaving" @onclick="CloseDialog">Cancel</button>
+                        <button type="submit" class="fc-button" disabled="@_isSaving">@(_isSaving ? "Saving..." : "Save player")</button>
+                    </div>
+                </EditForm>
+            }
+            else if (_playerToDelete is { } player)
+            {
+                <p>Are you sure you want to delete <strong>@FullName(player)</strong>?</p>
+                <p class="delete-warning">This action cannot be undone. Players with associated records cannot be deleted.</p>
+                <div class="modal-actions">
+                    <button type="button" class="fc-secondary-button" disabled="@_isSaving" @onclick="CloseDialog">Cancel</button>
+                    <button type="button" class="fc-danger-button" disabled="@_isSaving" @onclick="DeletePlayerAsync">
+                        @(_isSaving ? "Deleting..." : "Delete player")
+                    </button>
+                </div>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    private static readonly string[] StandardPositions = ["Goalkeeper", "Defender", "Midfielder", "Striker"];
+
+    private List<PlayerDto> _players = [];
+    private List<ClubDto> _clubs = [];
+    private int _clubFilter;
+    private string _positionFilter = string.Empty;
+    private CreatePlayerDto? _form;
+    private PlayerDto? _playerToEdit;
+    private PlayerDto? _playerToDelete;
+    private string _search = string.Empty;
+    private string? _success;
+    private string? _loadError;
+    private string? _dialogError;
+    private bool _hasLoaded;
+    private bool _isLoading;
+    private bool _isSaving;
+
+    private bool IsBusy => _isLoading || _isSaving;
+    private bool IsAdmin => AuthState.CurrentUser?.Roles.Contains("Admin") == true;
+
+    private int? ManagerClubId => AuthState.CurrentUser is { } user && user.Roles.Contains("Manager")
+        ? user.ClubId : null;
+
+    private IEnumerable<ClubDto> AvailableClubs => _clubs.Where(club => IsAdmin || club.ClubId == ManagerClubId);
+
+    private IEnumerable<string> FilterPositions => StandardPositions.Concat(_players.Select(player => player.Position))
+        .Where(position => !string.IsNullOrWhiteSpace(position))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .Order();
+
+    protected override Task OnInitializedAsync() => LoadPlayersAsync();
+
+    private bool CanEditPlayer(PlayerDto player) => IsAdmin || player.ClubId == ManagerClubId;
+
+    private List<PlayerDto> GetFilteredPlayers()
+    {
+        var search = _search.Trim();
+        return _players.Where(player =>
+                (FullName(player).Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                 player.Position.Contains(search, StringComparison.OrdinalIgnoreCase)) &&
+                (_clubFilter == 0 || player.ClubId == _clubFilter) &&
+                (_positionFilter.Length == 0 || player.Position.Equals(_positionFilter, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(player => player.LastName)
+            .ThenBy(player => player.FirstName)
+            .ThenBy(player => player.PlayerId)
+            .ToList();
+    }
+
+    private Task RefreshAsync() => IsBusy ? Task.CompletedTask : LoadPlayersAsync();
+
+    private async Task LoadPlayersAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        try
+        {
+            var playersTask = PlayerService.GetAllAsync();
+            var clubsTask = ClubService.GetAllAsync();
+            await Task.WhenAll(playersTask, clubsTask);
+            _players = await playersTask;
+            _clubs = (await clubsTask).OrderBy(club => club.Name).ThenBy(club => club.ClubId).ToList();
+            if (_clubFilter != 0 && !_clubs.Any(club => club.ClubId == _clubFilter))
+            {
+                _clubFilter = 0;
+            }
+
+            if (_positionFilter.Length > 0 && !FilterPositions.Contains(_positionFilter, StringComparer.OrdinalIgnoreCase))
+            {
+                _positionFilter = string.Empty;
+            }
+            _hasLoaded = true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _loadError = GetApiError(HttpStatusCode.Unauthorized);
+        }
+        catch (HttpRequestException ex)
+        {
+            _loadError = ex.StatusCode is { } status
+                ? GetApiError(status) : "Unable to connect to the FootballConnect API.";
+        }
+        catch (OperationCanceledException)
+        {
+            _loadError = "The request timed out. Please try again.";
+        }
+        catch (JsonException)
+        {
+            _loadError = "The API returned an unexpected response.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenCreateForm()
+    {
+        if (!IsBusy && AvailableClubs.Any())
+        {
+            OpenForm(null);
+        }
+    }
+
+    private void OpenEditForm(PlayerDto player)
+    {
+        if (!IsBusy && CanEditPlayer(player))
+        {
+            OpenForm(player);
+        }
+    }
+
+    private void OpenForm(PlayerDto? player)
+    {
+        CloseDialog();
+        _success = null;
+        _playerToEdit = player;
+        _form = new CreatePlayerDto
+        {
+            FirstName = player?.FirstName ?? string.Empty,
+            LastName = player?.LastName ?? string.Empty,
+            Position = player?.Position ?? string.Empty,
+            ClubId = player?.ClubId ?? (IsAdmin ? 0 : ManagerClubId.GetValueOrDefault())
+        };
+    }
+
+    private void OpenDeleteConfirmation(PlayerDto player)
+    {
+        if (IsBusy || !CanEditPlayer(player))
+        {
+            return;
+        }
+
+        CloseDialog();
+        _success = null;
+        _playerToDelete = player;
+    }
+
+    private void CloseDialog()
+    {
+        _form = null;
+        _playerToEdit = null;
+        _playerToDelete = null;
+        _dialogError = null;
+    }
+
+    private Task SavePlayerAsync()
+    {
+        if (_form is not { } form || IsBusy)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (!AvailableClubs.Any(club => club.ClubId == form.ClubId))
+        {
+            _dialogError = "Select a club you can manage.";
+            return Task.CompletedTask;
+        }
+
+        if (_playerToEdit is { } player && CanEditPlayer(player))
+        {
+            return SubmitAsync(() => PlayerService.UpdateAsync(player.PlayerId, new UpdatePlayerDto
+            {
+                FirstName = form.FirstName.Trim(),
+                LastName = form.LastName.Trim(),
+                Position = form.Position,
+                ClubId = form.ClubId
+            }), "Player updated successfully.");
+        }
+
+        if (_playerToEdit is null)
+        {
+            return SubmitAsync(() => PlayerService.CreateAsync(form), "Player created successfully.");
+        }
+
+        _dialogError = GetApiError(HttpStatusCode.Forbidden);
+        return Task.CompletedTask;
+    }
+
+    private Task DeletePlayerAsync()
+    {
+        return !IsBusy && _playerToDelete is { } player && CanEditPlayer(player)
+            ? SubmitAsync(() => PlayerService.DeleteAsync(player.PlayerId), "Player deleted successfully.")
+            : Task.CompletedTask;
+    }
+
+    private async Task SubmitAsync(Func<Task<HttpResponseMessage>> send, string success)
+    {
+        _isSaving = true;
+        _dialogError = null;
+        try
+        {
+            using var response = await send();
+            if (!response.IsSuccessStatusCode)
+            {
+                _dialogError = GetApiError(response.StatusCode);
+                return;
+            }
+
+            CloseDialog();
+            _success = success;
+            await LoadPlayersAsync();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _dialogError = GetApiError(HttpStatusCode.Unauthorized);
+        }
+        catch (HttpRequestException)
+        {
+            _dialogError = "Unable to connect to the FootballConnect API.";
+        }
+        catch (OperationCanceledException)
+        {
+            _dialogError = "The request timed out. Check the player list before retrying.";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private static string GetApiError(HttpStatusCode status) => status switch
+    {
+        HttpStatusCode.BadRequest => "Invalid player information.",
+        HttpStatusCode.Unauthorized => "Your session has expired. Please sign in again.",
+        HttpStatusCode.Forbidden => "You do not have permission to perform this action.",
+        HttpStatusCode.NotFound => "The requested player could not be found.",
+        HttpStatusCode.Conflict => "Cannot delete a player with associated records.",
+        _ => "An unexpected API error occurred."
+    };
+
+    private static string FullName(PlayerDto player) => $"{player.FirstName} {player.LastName}";
+
+    private static string GetPlayerInitials(PlayerDto player)
+    {
+        return string.Concat(player.FirstName.Take(1).Concat(player.LastName.Take(1))).ToUpperInvariant();
+    }
+
+    private static string GetPositionClass(string position) => position.ToUpperInvariant() switch
+    {
+        "GOALKEEPER" => "position-gk",
+        "DEFENDER" => "position-def",
+        "MIDFIELDER" => "position-mid",
+        "STRIKER" => "position-st",
+        _ => "position-other"
+    };
+}

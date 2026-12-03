@@ -83,4 +83,4 @@ C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Debug\net10.0\ref\FootballConnect.Client.dll
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Debug\net10.0\compressed\xp6ohlaeym-{0}-cbt148ulul-cbt148ulul.gz
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Debug\net10.0\compressed\nypdnm0dzu-{0}-cbt148ulul-cbt148ulul.gz
-C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Debug\net10.0\compressed\rldupaw55k-{0}-co3730y8cl-co3730y8cl.gz
+C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Debug\net10.0\compressed\rldupaw55k-{0}-s0coonzg4f-s0coonzg4f.gz
