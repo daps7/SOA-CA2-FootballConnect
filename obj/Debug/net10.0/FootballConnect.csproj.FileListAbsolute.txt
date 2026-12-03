@@ -146,3 +146,13 @@ C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\obj\Debug\net10.0\refint\Fo
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\obj\Debug\net10.0\FootballConnect.pdb
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\obj\Debug\net10.0\FootballConnect.genruntimeconfig.cache
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\obj\Debug\net10.0\ref\FootballConnect.dll
+C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\Microsoft.AspNetCore.Authentication.JwtBearer.dll
+C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\Microsoft.AspNetCore.Identity.EntityFrameworkCore.dll
+C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\Microsoft.Bcl.Cryptography.dll
+C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\Microsoft.IdentityModel.Abstractions.dll
+C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\Microsoft.IdentityModel.JsonWebTokens.dll
+C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\Microsoft.IdentityModel.Logging.dll
+C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\Microsoft.IdentityModel.Protocols.dll
+C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\Microsoft.IdentityModel.Protocols.OpenIdConnect.dll
+C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\Microsoft.IdentityModel.Tokens.dll
+C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\bin\Debug\net10.0\System.IdentityModel.Tokens.Jwt.dll

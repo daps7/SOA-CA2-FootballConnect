@@ -1,9 +1,10 @@
 using FootballConnect.Models;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace FootballConnect.Data;
 
-public class ApplicationDbContext : DbContext
+public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 {
     public ApplicationDbContext(
         DbContextOptions<ApplicationDbContext> options)
@@ -59,5 +60,21 @@ public class ApplicationDbContext : DbContext
             .WithMany()
             .HasForeignKey(g => g.ClubId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ApplicationUser>()
+            .HasOne(user => user.Club)
+            .WithMany()
+            .HasForeignKey(user => user.ClubId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ApplicationUser>()
+            .HasOne(user => user.Player)
+            .WithMany()
+            .HasForeignKey(user => user.PlayerId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ApplicationUser>()
+            .HasIndex(user => user.PlayerId)
+            .IsUnique();
     }
 }
