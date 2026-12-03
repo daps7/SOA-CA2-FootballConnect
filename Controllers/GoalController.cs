@@ -1,0 +1,106 @@
+using FootballConnect.DTOs;
+using FootballConnect.Interfaces;
+using Microsoft.AspNetCore.Mvc;
+
+namespace FootballConnect.Controllers;
+
+[ApiController]
+[Route("api/goals")]
+public class GoalController : ControllerBase
+{
+    private readonly IGoalService _goalService;
+
+    public GoalController(IGoalService goalService)
+    {
+        _goalService = goalService;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetAll()
+    {
+        var goals = await _goalService.GetAllAsync();
+        return Ok(goals);
+    }
+
+    [HttpGet("{id}")]
+    public async Task<IActionResult> GetById(int id)
+    {
+        var goal = await _goalService.GetByIdAsync(id);
+        return goal is null ? NotFound() : Ok(goal);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Create(CreateGoalDto dto)
+    {
+        try
+        {
+            var goal = await _goalService.CreateAsync(dto);
+            return CreatedAtAction(nameof(GetById), new { id = goal.GoalId }, goal);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(ex.Message);
+        }
+    }
+
+    [HttpPut("{id}")]
+    public async Task<IActionResult> Update(int id, UpdateGoalDto dto)
+    {
+        try
+        {
+            var updated = await _goalService.UpdateAsync(id, dto);
+            return updated ? NoContent() : NotFound();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        var deleted = await _goalService.DeleteAsync(id);
+        return deleted ? NoContent() : NotFound();
+    }
+
+    [HttpGet("/api/matches/{matchId}/goals")]
+    public async Task<IActionResult> GetByMatchId(int matchId)
+    {
+        try
+        {
+            var goals = await _goalService.GetByMatchIdAsync(matchId);
+            return Ok(goals);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(ex.Message);
+        }
+    }
+
+    [HttpGet("/api/players/{playerId}/goals")]
+    public async Task<IActionResult> GetByPlayerId(int playerId)
+    {
+        try
+        {
+            var goals = await _goalService.GetByPlayerIdAsync(playerId);
+            return Ok(goals);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(ex.Message);
+        }
+    }
+}

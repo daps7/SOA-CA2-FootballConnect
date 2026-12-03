@@ -2,7 +2,7 @@
 
 As a football manager, I want to record goals scored during a match so that players can view accurate match results and individual goalscoring statistics.
 
-## Planned endpoints
+## Endpoints
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
