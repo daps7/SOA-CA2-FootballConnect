@@ -22,6 +22,7 @@ builder.Services.AddScoped<PlayerService>();
 builder.Services.AddScoped<MatchService>();
 builder.Services.AddScoped<GoalService>();
 builder.Services.AddScoped<StatisticsService>();
+builder.Services.AddScoped<UserService>();
 
 builder.Services.AddHttpClient("FootballConnectApi", client =>
 {
