@@ -42,16 +42,8 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
 .AddSignInManager()
 .AddDefaultTokenProviders();
 
-var jwtKey = builder.Configuration["Jwt:Key"]
-    ?? throw new InvalidOperationException("JWT signing key is missing.");
-var keyBytes = Encoding.UTF8.GetBytes(jwtKey);
-if (keyBytes.Length < 32)
-{
-    throw new InvalidOperationException("JWT signing key must be at least 32 bytes.");
-}
-
-var signingKey = new SymmetricSecurityKey(keyBytes);
-builder.Services.AddSingleton(new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256));
+builder.Services.AddSingleton(_ => new SigningCredentials(
+    GetJwtSigningKey(builder.Configuration), SecurityAlgorithms.HmacSha256));
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -64,7 +56,7 @@ builder.Services
             ValidateIssuerSigningKey = true,
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
             ValidAudience = builder.Configuration["Jwt:Audience"],
-            IssuerSigningKey = signingKey,
+            IssuerSigningKey = GetJwtSigningKey(builder.Configuration),
             ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
             ClockSkew = TimeSpan.Zero
         };
@@ -109,6 +101,10 @@ builder.Services.AddScoped<IMatchService, MatchService>();
 builder.Services.AddScoped<IGoalRepository, GoalRepository>();
 builder.Services.AddScoped<IGoalService, GoalService>();
 
+// Statistics dependency injection
+builder.Services.AddScoped<IStatisticsRepository, StatisticsRepository>();
+builder.Services.AddScoped<IStatisticsService, StatisticsService>();
+
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IClubAccessService, ClubAccessService>();
@@ -117,6 +113,12 @@ var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
 {
+    if (app.Environment.IsEnvironment("Testing"))
+    {
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await context.Database.EnsureCreatedAsync();
+    }
+
     await IdentitySeeder.SeedRolesAsync(scope.ServiceProvider);
     await IdentitySeeder.SeedAdminAsync(scope.ServiceProvider, app.Configuration);
 }
@@ -135,3 +137,20 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+static SymmetricSecurityKey GetJwtSigningKey(IConfiguration configuration)
+{
+    var jwtKey = configuration["Jwt:Key"]
+        ?? throw new InvalidOperationException("JWT signing key is missing.");
+    var keyBytes = Encoding.UTF8.GetBytes(jwtKey);
+    if (keyBytes.Length < 32)
+    {
+        throw new InvalidOperationException("JWT signing key must be at least 32 bytes.");
+    }
+
+    return new SymmetricSecurityKey(keyBytes);
+}
+
+public partial class Program
+{
+}
