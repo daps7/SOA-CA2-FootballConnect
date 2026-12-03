@@ -1,0 +1,512 @@
+@page "/matches"
+@attribute [Authorize]
+@using System.Net
+@using System.Text.Json
+@inject MatchService MatchService
+@inject ClubService ClubService
+@inject CustomAuthenticationStateProvider AuthState
+
+<PageTitle>Fixtures &amp; Results | FootballConnect</PageTitle>
+
+@{
+    var matches = FilteredMatches;
+}
+
+<div class="dashboard-header">
+    <div>
+        <h1>Fixtures &amp; Results</h1>
+        <p class="page-description">View and manage football fixtures and results.</p>
+    </div>
+    @if (IsAdmin || ManagerClubId.HasValue)
+    {
+        <button type="button" class="fc-button" disabled="@(IsBusy || !CanCreateMatch)"
+                @onclick="OpenCreateForm">+ Add fixture</button>
+    }
+</div>
+
+@if (_success is not null)
+{
+    <div class="fc-success" role="status">@_success</div>
+}
+@if (_loadError is not null)
+{
+    <div class="auth-error" role="alert">@_loadError</div>
+}
+
+@if (_hasLoaded)
+{
+    <div class="match-summary-grid">
+        <div class="summary-card">
+            <span class="status-dot scheduled-dot" aria-hidden="true"></span>
+            Scheduled <strong>@CountMatches(MatchStatus.Scheduled)</strong>
+        </div>
+        <div class="summary-card">
+            <span class="status-dot live-dot" aria-hidden="true"></span>
+            In progress <strong>@CountMatches(MatchStatus.InProgress)</strong>
+        </div>
+        <div class="summary-card">
+            <span class="status-dot completed-dot" aria-hidden="true"></span>
+            Completed <strong>@CountMatches(MatchStatus.Completed)</strong>
+        </div>
+    </div>
+}
+
+<section class="content-card" aria-label="Fixture filters">
+    <div class="player-toolbar">
+        <input class="fc-input search-input" type="search" aria-label="Search matches"
+               placeholder="Search clubs or venues…" @bind="_search" @bind:event="oninput" />
+        <select class="fc-input filter-select" aria-label="Filter by club" @bind="_clubFilter">
+            <option value="0">All clubs</option>
+            @foreach (var club in _clubs)
+            {
+                <option value="@club.ClubId">@club.Name</option>
+            }
+        </select>
+        <select class="fc-input filter-select" aria-label="Filter by match status" @bind="_statusFilter">
+            <option value="-1">All statuses</option>
+            <option value="@((int)MatchStatus.Scheduled)">Scheduled</option>
+            <option value="@((int)MatchStatus.InProgress)">In progress</option>
+            <option value="@((int)MatchStatus.Completed)">Completed</option>
+            <option value="@((int)MatchStatus.Cancelled)">Cancelled</option>
+        </select>
+        <button type="button" class="fc-secondary-button" disabled="@IsBusy" @onclick="RefreshAsync">Refresh</button>
+    </div>
+
+    @if (_hasLoaded && !_isLoading)
+    {
+        <p class="record-count">@(matches.Count == 1 ? "1 match found" : $"{matches.Count} matches found")</p>
+    }
+</section>
+
+@if (_isLoading)
+{
+    <div class="content-card loading-state" role="status">
+        <div class="fc-spinner" aria-hidden="true"></div>
+        <p>Loading fixtures and results…</p>
+    </div>
+}
+else if (_hasLoaded)
+{
+    @if (matches.Count == 0)
+    {
+        <div class="content-card"><p class="empty-state">No matches found.</p></div>
+    }
+    else
+    {
+        <div class="fixture-grid">
+            @foreach (var match in matches)
+            {
+                <article class="fixture-card" @key="match.MatchId">
+                    <div class="fixture-header">
+                        <div class="fixture-date">@match.MatchDate.ToString("dd MMM yyyy · HH:mm")</div>
+                        <span class="match-status @GetStatusClass(match.Status)">@GetStatusText(match.Status)</span>
+                    </div>
+                    <div class="fixture-scoreboard">
+                        <div class="fixture-team">
+                            <span class="fixture-club-avatar" aria-hidden="true">@GetClubInitials(match.HomeClubName)</span>
+                            <strong>@match.HomeClubName</strong>
+                            <small>Home</small>
+                        </div>
+                        <div class="fixture-score">@GetScore(match)</div>
+                        <div class="fixture-team">
+                            <span class="fixture-club-avatar" aria-hidden="true">@GetClubInitials(match.AwayClubName)</span>
+                            <strong>@match.AwayClubName</strong>
+                            <small>Away</small>
+                        </div>
+                    </div>
+                    <div class="fixture-venue">@match.Venue</div>
+                    @if (CanManageMatch(match))
+                    {
+                        <div class="fixture-footer table-actions">
+                            <button type="button" class="fc-edit-button" disabled="@IsBusy"
+                                    aria-label="@($"Edit {DescribeFixture(match)}")" @onclick="() => OpenEditForm(match)">Edit</button>
+                            @if (CanDeleteMatch(match))
+                            {
+                                <button type="button" class="fc-delete-button" disabled="@IsBusy"
+                                        aria-label="@($"Delete {DescribeFixture(match)}")" @onclick="() => OpenDeleteConfirmation(match)">Delete</button>
+                            }
+                        </div>
+                    }
+                </article>
+            }
+        </div>
+    }
+}
+
+@if (_form is not null || _matchToDelete is not null)
+{
+    <div class="fc-modal-overlay">
+        <section class="fc-modal" role="dialog" aria-modal="true" aria-labelledby="fixture-dialog-title">
+            <div class="modal-header">
+                <h2 id="fixture-dialog-title">@(_matchToDelete is not null ? "Delete match" : _matchToEdit is null ? "Add fixture" : "Edit fixture")</h2>
+                <button type="button" class="modal-close" aria-label="Close dialog"
+                        disabled="@_isSaving" @onclick="CloseDialog">×</button>
+            </div>
+
+            @if (_dialogError is not null)
+            {
+                <div class="auth-error" role="alert">@_dialogError</div>
+            }
+
+            @if (_form is { } form)
+            {
+                <EditForm Model="form" OnValidSubmit="SaveMatchAsync" FormName="MatchForm">
+                    <DataAnnotationsValidator />
+
+                    <div class="form-group">
+                        <label for="homeClub">Home club</label>
+                        <InputSelect id="homeClub" class="fc-input" disabled="@(!CanChangeClubs)" @bind-Value="form.HomeClubId">
+                            <option value="0">Select home club</option>
+                            @foreach (var club in _clubs)
+                            {
+                                <option value="@club.ClubId">@club.Name</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => form.HomeClubId)" />
+                    </div>
+                    <div class="form-group">
+                        <label for="awayClub">Away club</label>
+                        <InputSelect id="awayClub" class="fc-input" disabled="@(!CanChangeClubs)" @bind-Value="form.AwayClubId">
+                            <option value="0">Select away club</option>
+                            @foreach (var club in _clubs)
+                            {
+                                <option value="@club.ClubId">@club.Name</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => form.AwayClubId)" />
+                        @if (_matchToEdit is null && !IsAdmin)
+                        {
+                            <small class="password-hint">Your assigned club must be either the home or away club.</small>
+                        }
+                    </div>
+                    <div class="form-group">
+                        <label for="matchDate">Match date and time</label>
+                        <InputDate id="matchDate" class="fc-input" Type="InputDateType.DateTimeLocal" @bind-Value="form.MatchDate" />
+                        <ValidationMessage For="@(() => form.MatchDate)" />
+                    </div>
+                    <div class="form-group">
+                        <label for="venue">Venue</label>
+                        <InputText id="venue" class="fc-input" @bind-Value="form.Venue" />
+                        <ValidationMessage For="@(() => form.Venue)" />
+                    </div>
+
+                    @if (_matchToEdit is { } editing)
+                    {
+                        <p>Current status <span class="match-status @GetStatusClass(editing.Status)">@GetStatusText(editing.Status)</span></p>
+                    }
+
+                    <div class="modal-actions">
+                        <button type="button" class="fc-secondary-button" disabled="@_isSaving" @onclick="CloseDialog">Cancel</button>
+                        <button type="submit" class="fc-button" disabled="@_isSaving">@(_isSaving ? "Saving…" : "Save fixture")</button>
+                    </div>
+                </EditForm>
+            }
+            else if (_matchToDelete is { } deleting)
+            {
+                <p>Are you sure you want to delete <strong>@DescribeFixture(deleting)</strong>?</p>
+                <p class="delete-warning">This action cannot be undone. Any goals recorded for this match will also be deleted.</p>
+                <div class="modal-actions">
+                    <button type="button" class="fc-secondary-button" disabled="@_isSaving" @onclick="CloseDialog">Cancel</button>
+                    <button type="button" class="fc-danger-button" disabled="@_isSaving" @onclick="DeleteMatchAsync">
+                        @(_isSaving ? "Deleting…" : "Delete match")
+                    </button>
+                </div>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    private List<MatchDto> _matches = [];
+    private List<ClubDto> _clubs = [];
+    private CreateMatchDto? _form;
+    private MatchDto? _matchToEdit;
+    private MatchDto? _matchToDelete;
+    private int _clubFilter;
+    private int _statusFilter = -1;
+    private string _search = string.Empty;
+    private string? _success;
+    private string? _loadError;
+    private string? _dialogError;
+    private bool _hasLoaded;
+    private bool _isLoading;
+    private bool _isSaving;
+
+    private bool IsBusy => _isLoading || _isSaving;
+    private bool IsAdmin => AuthState.CurrentUser?.Roles.Contains("Admin") == true;
+    private int? ManagerClubId => AuthState.CurrentUser is { } user && user.Roles.Contains("Manager")
+        ? user.ClubId : null;
+
+    private bool CanCreateMatch => _clubs.Count >= 2 &&
+        (IsAdmin || _clubs.Any(club => club.ClubId == ManagerClubId));
+
+    private bool CanChangeClubs => _matchToEdit is null || (IsAdmin && IsScheduledWithoutGoals(_matchToEdit));
+
+    private List<MatchDto> FilteredMatches
+    {
+        get
+        {
+            var search = _search.Trim();
+            return _matches.Where(match =>
+                    (match.HomeClubName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                     match.AwayClubName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                     match.Venue.Contains(search, StringComparison.OrdinalIgnoreCase)) &&
+                    (_clubFilter == 0 || match.HomeClubId == _clubFilter || match.AwayClubId == _clubFilter) &&
+                    (_statusFilter == -1 || (int)match.Status == _statusFilter))
+                .OrderBy(match => GetStatusOrder(match.Status))
+                .ThenBy(match => match.Status == MatchStatus.Scheduled ? match.MatchDate.Ticks : -match.MatchDate.Ticks)
+                .ThenBy(match => match.MatchId)
+                .ToList();
+        }
+    }
+
+    protected override Task OnInitializedAsync() => LoadMatchesAsync();
+
+    private int CountMatches(MatchStatus status) => _matches.Count(match => match.Status == status);
+    private Task RefreshAsync() => IsBusy ? Task.CompletedTask : LoadMatchesAsync();
+
+    private async Task LoadMatchesAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        try
+        {
+            var matchesTask = MatchService.GetAllAsync();
+            var clubsTask = ClubService.GetAllAsync();
+            await Task.WhenAll(matchesTask, clubsTask);
+            _matches = await matchesTask;
+            _clubs = (await clubsTask).OrderBy(club => club.Name).ThenBy(club => club.ClubId).ToList();
+
+            if (_clubFilter != 0 && !_clubs.Any(club => club.ClubId == _clubFilter))
+            {
+                _clubFilter = 0;
+            }
+
+            _hasLoaded = true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _loadError = GetApiError(HttpStatusCode.Unauthorized);
+        }
+        catch (HttpRequestException ex)
+        {
+            _loadError = ex.StatusCode is { } status
+                ? GetApiError(status) : "Unable to connect to the FootballConnect API.";
+        }
+        catch (OperationCanceledException)
+        {
+            _loadError = "The request timed out. Please try again.";
+        }
+        catch (JsonException)
+        {
+            _loadError = "The API returned an unexpected response.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private bool CanManageMatch(MatchDto match) => IsAdmin || IncludesManagerClub(match.HomeClubId, match.AwayClubId);
+    private bool IncludesManagerClub(int homeId, int awayId) => ManagerClubId is int clubId &&
+        (homeId == clubId || awayId == clubId);
+    private bool CanDeleteMatch(MatchDto match) => IsAdmin || (CanManageMatch(match) && IsScheduledWithoutGoals(match));
+    private static bool IsScheduledWithoutGoals(MatchDto match) =>
+        match.Status == MatchStatus.Scheduled && match.HomeScore == 0 && match.AwayScore == 0;
+
+    private void OpenCreateForm()
+    {
+        if (!IsBusy && CanCreateMatch)
+        {
+            OpenForm(null);
+        }
+    }
+
+    private void OpenEditForm(MatchDto match)
+    {
+        if (!IsBusy && CanManageMatch(match))
+        {
+            OpenForm(match);
+        }
+    }
+
+    private void OpenForm(MatchDto? match)
+    {
+        CloseDialog();
+        _success = null;
+        _matchToEdit = match;
+        _form = new CreateMatchDto
+        {
+            HomeClubId = match?.HomeClubId ?? (IsAdmin ? 0 : ManagerClubId.GetValueOrDefault()),
+            AwayClubId = match?.AwayClubId ?? 0,
+            MatchDate = match?.MatchDate ?? DateTime.Now.AddDays(1),
+            Venue = match?.Venue ?? string.Empty
+        };
+    }
+
+    private void OpenDeleteConfirmation(MatchDto match)
+    {
+        if (!IsBusy && CanDeleteMatch(match))
+        {
+            CloseDialog();
+            _success = null;
+            _matchToDelete = match;
+        }
+    }
+
+    private void CloseDialog()
+    {
+        _form = null;
+        _matchToEdit = null;
+        _matchToDelete = null;
+        _dialogError = null;
+    }
+
+    private Task SaveMatchAsync()
+    {
+        if (_form is not { } form || IsBusy)
+        {
+            return Task.CompletedTask;
+        }
+
+        _dialogError = ValidateFixture(form);
+        if (_dialogError is not null)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (_matchToEdit is not { } match)
+        {
+            return SubmitAsync(() => MatchService.CreateAsync(form), "Fixture created successfully.");
+        }
+
+        return SubmitAsync(() => MatchService.UpdateAsync(match.MatchId, new UpdateMatchDto
+        {
+            HomeClubId = form.HomeClubId,
+            AwayClubId = form.AwayClubId,
+            MatchDate = form.MatchDate,
+            Venue = form.Venue.Trim(),
+            Status = match.Status
+        }), "Fixture updated successfully.");
+    }
+
+    private string? ValidateFixture(CreateMatchDto form)
+    {
+        if (_matchToEdit is { } match)
+        {
+            if (!CanManageMatch(match))
+            {
+                return GetApiError(HttpStatusCode.Forbidden);
+            }
+
+            if (!CanChangeClubs && (match.HomeClubId != form.HomeClubId || match.AwayClubId != form.AwayClubId))
+            {
+                return "The participating clubs cannot be changed.";
+            }
+        }
+
+        if (form.HomeClubId == form.AwayClubId)
+        {
+            return "A club cannot play against itself.";
+        }
+
+        if (!_clubs.Any(club => club.ClubId == form.HomeClubId) ||
+            !_clubs.Any(club => club.ClubId == form.AwayClubId))
+        {
+            return "Please select two existing clubs.";
+        }
+
+        return IsAdmin || IncludesManagerClub(form.HomeClubId, form.AwayClubId)
+            ? null : "Your assigned club must participate in this match.";
+    }
+
+    private Task DeleteMatchAsync() =>
+        !IsBusy && _matchToDelete is { } match && CanDeleteMatch(match)
+            ? SubmitAsync(() => MatchService.DeleteAsync(match.MatchId), "Match deleted successfully.")
+            : Task.CompletedTask;
+
+    private async Task SubmitAsync(Func<Task<HttpResponseMessage>> send, string success)
+    {
+        _isSaving = true;
+        _dialogError = null;
+        try
+        {
+            using var response = await send();
+            if (!response.IsSuccessStatusCode)
+            {
+                _dialogError = GetApiError(response.StatusCode);
+                return;
+            }
+
+            CloseDialog();
+            _success = success;
+            await LoadMatchesAsync();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _dialogError = GetApiError(HttpStatusCode.Unauthorized);
+        }
+        catch (HttpRequestException)
+        {
+            _dialogError = "Unable to connect to the FootballConnect API.";
+        }
+        catch (OperationCanceledException)
+        {
+            _dialogError = "The request timed out. Check the fixture list before retrying.";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private static string GetApiError(HttpStatusCode status) => status switch
+    {
+        HttpStatusCode.BadRequest => "Invalid fixture information.",
+        HttpStatusCode.Unauthorized => "Your session has expired. Please sign in again.",
+        HttpStatusCode.Forbidden => "You do not have permission to manage this match.",
+        HttpStatusCode.NotFound => "The requested match could not be found.",
+        HttpStatusCode.Conflict => "This action conflicts with the current match status or recorded goals.",
+        _ => "An unexpected API error occurred."
+    };
+
+    private static string DescribeFixture(MatchDto match) => $"{match.HomeClubName} vs {match.AwayClubName}";
+
+    private static string GetClubInitials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2).Select(word => char.ToUpperInvariant(word[0])));
+
+    private static string GetScore(MatchDto match) => match.Status switch
+    {
+        MatchStatus.Scheduled => "VS",
+        MatchStatus.InProgress or MatchStatus.Completed => $"{match.HomeScore} – {match.AwayScore}",
+        _ => "—"
+    };
+
+    private static string GetStatusText(MatchStatus status) => status switch
+    {
+        MatchStatus.Scheduled => "Scheduled",
+        MatchStatus.InProgress => "LIVE",
+        MatchStatus.Completed => "Full time",
+        MatchStatus.Cancelled => "Cancelled",
+        _ => "Unknown"
+    };
+
+    private static string GetStatusClass(MatchStatus status) => status switch
+    {
+        MatchStatus.Scheduled => "match-scheduled",
+        MatchStatus.InProgress => "match-live",
+        MatchStatus.Completed => "match-completed",
+        MatchStatus.Cancelled => "match-cancelled",
+        _ => string.Empty
+    };
+
+    private static int GetStatusOrder(MatchStatus status) => status switch
+    {
+        MatchStatus.InProgress => 0,
+        MatchStatus.Scheduled => 1,
+        MatchStatus.Completed => 2,
+        MatchStatus.Cancelled => 3,
+        _ => 4
+    };
+}
