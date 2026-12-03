@@ -1,76 +1,70 @@
 using System.Net;
-using System.Text.Json;
-using FootballConnect.Client.Authentication;
 using FootballConnect.Client.DTOs;
+using Microsoft.JSInterop;
 
 namespace FootballConnect.Client.Services;
 
-public class AuthenticationService(
-    IHttpClientFactory clientFactory, CustomAuthenticationStateProvider state)
+public class AuthenticationService(IHttpClientFactory factory, IJSRuntime jsRuntime)
 {
-    public Task<(bool Success, string Message)> LoginAsync(LoginDto dto)
-    {
-        return SubmitAsync("api/auth/login", dto, async response =>
-        {
-            if (response.StatusCode == HttpStatusCode.Unauthorized)
-            {
-                return (false, "Invalid email or password, or account unavailable.");
-            }
-
-            if (!response.IsSuccessStatusCode)
-            {
-                return (false, "Unable to sign in. Please try again.");
-            }
-
-            var user = await response.Content.ReadFromJsonAsync<AuthResponseDto>();
-            if (user is null || string.IsNullOrWhiteSpace(user.UserId) ||
-                string.IsNullOrWhiteSpace(user.Token) || user.Roles is null ||
-                user.Expiration.ToUniversalTime() <= DateTime.UtcNow)
-            {
-                return (false, "Invalid authentication response.");
-            }
-
-            state.MarkUserAsAuthenticated(user);
-            return (true, "Login successful.");
-        });
-    }
-
-    public Task<(bool Success, string Message)> RegisterAsync(RegisterDto dto)
-    {
-        return SubmitAsync("api/auth/register", dto, response => Task.FromResult(response.StatusCode switch
-        {
-            HttpStatusCode.Created => (true, "Account created successfully."),
-            HttpStatusCode.BadRequest => (false, "Registration failed. Check your details and password requirements."),
-            _ => (false, "Unable to register your account.")
-        }));
-    }
-
-    public void Logout() => state.MarkUserAsLoggedOut();
-
-    private async Task<(bool Success, string Message)> SubmitAsync<T>(
-        string endpoint, T dto, Func<HttpResponseMessage, Task<(bool Success, string Message)>> handleResponse)
+    public async Task<(bool Success, string Message)> LoginAsync(LoginDto dto)
     {
         try
         {
-            using var client = clientFactory.CreateClient("FootballConnectApi");
-            using var response = await client.PostAsJsonAsync(endpoint, dto);
-            return await handleResponse(response);
+            var result = await jsRuntime.InvokeAsync<SessionLoginResult>("footballSession.login", dto);
+            return (result.Success, result.Message);
+        }
+        catch (JSException)
+        {
+            return (false, "Unable to establish a login session. Please try again.");
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, "The sign-in request timed out. Please try again.");
+        }
+    }
+
+    public async Task<(bool Success, string Message)> RegisterAsync(RegisterDto dto)
+    {
+        try
+        {
+            using var client = factory.CreateClient("FootballConnectApi");
+            using var response = await client.PostAsJsonAsync("api/auth/register", dto);
+            return response.StatusCode switch
+            {
+                HttpStatusCode.Created => (true, "Account created successfully."),
+                HttpStatusCode.BadRequest => (false, "Registration failed. Check your details and password requirements."),
+                _ => (false, "Unable to register your account.")
+            };
         }
         catch (HttpRequestException)
         {
             return (false, "Unable to connect to the FootballConnect API.");
         }
-        catch (TaskCanceledException)
+        catch (OperationCanceledException)
         {
             return (false, "The request timed out. Please try again.");
         }
-        catch (JsonException)
+    }
+
+    public async Task<bool> LogoutAsync()
+    {
+        try
         {
-            return (false, "Invalid authentication response.");
+            return await jsRuntime.InvokeAsync<bool>("footballSession.logout");
         }
-        catch (NotSupportedException)
+        catch (JSException)
         {
-            return (false, "Invalid authentication response.");
+            return false;
         }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    public class SessionLoginResult
+    {
+        public bool Success { get; set; }
+        public string Message { get; set; } = string.Empty;
     }
 }

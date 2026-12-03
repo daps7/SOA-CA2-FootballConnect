@@ -14,7 +14,7 @@
                 <AuthorizeView>
                     <Authorized>
                         <span class="account-name">@context.User.Identity?.Name</span>
-                        <button type="button" class="logout-button" @onclick="Logout">Sign out</button>
+                        <button type="button" class="logout-button" @onclick="LogoutAsync" disabled="@_isSigningOut">Sign out</button>
                     </Authorized>
                     <NotAuthorized>
                         <a href="/login">Sign in</a>
@@ -24,6 +24,10 @@
         </header>
 
         <div class="page-content">
+            @if (_logoutError is not null)
+            {
+                <div class="auth-error" role="alert">@_logoutError</div>
+            }
             @Body
         </div>
     </main>
@@ -36,9 +40,32 @@
 </div>
 
 @code {
-    private void Logout()
+    private bool _isSigningOut;
+    private string? _logoutError;
+
+    private async Task LogoutAsync()
     {
-        AuthService.Logout();
-        Navigation.NavigateTo("/login", replace: true);
+        if (_isSigningOut)
+        {
+            return;
+        }
+
+        _isSigningOut = true;
+        _logoutError = null;
+        try
+        {
+            if (await AuthService.LogoutAsync())
+            {
+                Navigation.NavigateTo("/login", forceLoad: true, replace: true);
+            }
+            else
+            {
+                _logoutError = "Unable to sign out. Please try again.";
+            }
+        }
+        finally
+        {
+            _isSigningOut = false;
+        }
     }
 }

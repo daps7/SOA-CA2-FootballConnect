@@ -1,110 +1,106 @@
-using System.Globalization;
 using System.Security.Claims;
 using FootballConnect.Client.DTOs;
 using Microsoft.AspNetCore.Components.Authorization;
 
 namespace FootballConnect.Client.Authentication;
 
-public sealed class CustomAuthenticationStateProvider : AuthenticationStateProvider, IDisposable
+public sealed class CustomAuthenticationStateProvider(UserSessionStore sessions) :
+    AuthenticationStateProvider, IHostEnvironmentAuthenticationStateProvider, IDisposable
 {
     private static readonly AuthenticationState Anonymous = new(new ClaimsPrincipal(new ClaimsIdentity()));
-    private AuthResponseDto? _currentUser;
-    private CancellationTokenSource? _expirationCancellation;
+    private Task<AuthenticationState> _initialState = Task.FromResult(Anonymous);
+    private string? _sessionId;
+    private CancellationTokenSource? _monitor;
+    private int _stateVersion;
 
-    public AuthResponseDto? CurrentUser =>
-        _currentUser is { } user && user.Expiration.ToUniversalTime() > DateTime.UtcNow ? user : null;
-
+    public AuthResponseDto? CurrentUser => sessions.GetSession(_sessionId);
     public string? Token => CurrentUser?.Token;
 
-    public override Task<AuthenticationState> GetAuthenticationStateAsync()
+    public void SetAuthenticationState(Task<AuthenticationState> authenticationStateTask)
     {
-        if (CurrentUser is not { } user)
-        {
-            return Task.FromResult(Anonymous);
-        }
-
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, user.UserId),
-            new(ClaimTypes.Name, $"{user.FirstName} {user.LastName}"),
-            new(ClaimTypes.Email, user.Email)
-        };
-        claims.AddRange(user.Roles.Select(role => new Claim(ClaimTypes.Role, role)));
-
-        if (user.ClubId is int clubId)
-        {
-            claims.Add(new Claim("ClubId", clubId.ToString(CultureInfo.InvariantCulture)));
-        }
-
-        if (user.PlayerId is int playerId)
-        {
-            claims.Add(new Claim("PlayerId", playerId.ToString(CultureInfo.InvariantCulture)));
-        }
-
-        return Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity(claims, "FootballConnect"))));
+        StopMonitor();
+        _sessionId = null;
+        _initialState = RestoreSessionAsync(authenticationStateTask, ++_stateVersion);
+        NotifyAuthenticationStateChanged(_initialState);
     }
 
-    public void MarkUserAsAuthenticated(AuthResponseDto user)
+    public override async Task<AuthenticationState> GetAuthenticationStateAsync()
     {
-        CancelExpirationTimer();
-        _currentUser = user;
-        _expirationCancellation = new CancellationTokenSource();
-        NotifyAuthenticationStateChanged(GetAuthenticationStateAsync());
-        _ = MonitorExpirationAsync(user, _expirationCancellation.Token);
+        var state = await _initialState;
+        return CurrentUser is null ? Anonymous : state;
     }
 
     public void MarkUserAsLoggedOut()
     {
-        CancelExpirationTimer();
-        if (_currentUser is null)
-        {
-            return;
-        }
-
-        _currentUser = null;
-        NotifyAuthenticationStateChanged(Task.FromResult(Anonymous));
+        sessions.RemoveSession(_sessionId);
+        ClearAuthenticationState();
     }
 
     internal void InvalidateSession(AuthResponseDto user)
     {
-        if (ReferenceEquals(_currentUser, user))
+        if (ReferenceEquals(CurrentUser, user))
         {
             MarkUserAsLoggedOut();
         }
     }
 
-    private async Task MonitorExpirationAsync(AuthResponseDto user, CancellationToken cancellationToken)
+    private async Task<AuthenticationState> RestoreSessionAsync(Task<AuthenticationState> hostState, int version)
     {
+        var state = await hostState;
+        var sessionId = state.User.FindFirstValue(UserSessionStore.SessionIdClaim);
+        if (version != _stateVersion || state.User.Identity?.IsAuthenticated != true ||
+            sessionId is null || sessions.GetSession(sessionId) is null)
+        {
+            return Anonymous;
+        }
+
+        _sessionId = sessionId;
+        _monitor = new CancellationTokenSource();
+        _ = MonitorSessionAsync(sessionId, _monitor.Token);
+        return state;
+    }
+
+    private async Task MonitorSessionAsync(string sessionId, CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
         try
         {
-            var remaining = user.Expiration.ToUniversalTime() - DateTime.UtcNow;
-            while (remaining > TimeSpan.Zero)
+            while (await timer.WaitForNextTickAsync(cancellationToken))
             {
-                await Task.Delay(remaining > TimeSpan.FromDays(1) ? TimeSpan.FromDays(1) : remaining, cancellationToken);
-                remaining = user.Expiration.ToUniversalTime() - DateTime.UtcNow;
-            }
-
-            if (!cancellationToken.IsCancellationRequested)
-            {
-                InvalidateSession(user);
+                if (sessions.GetSession(sessionId) is null && _sessionId == sessionId &&
+                    !cancellationToken.IsCancellationRequested)
+                {
+                    ClearAuthenticationState();
+                    return;
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // The session ended or was replaced.
+            // The circuit closed or its session changed.
         }
     }
 
-    private void CancelExpirationTimer()
+    private void ClearAuthenticationState()
     {
-        _expirationCancellation?.Cancel();
-        _expirationCancellation?.Dispose();
-        _expirationCancellation = null;
+        ++_stateVersion;
+        StopMonitor();
+        _sessionId = null;
+        _initialState = Task.FromResult(Anonymous);
+        NotifyAuthenticationStateChanged(_initialState);
+    }
+
+    private void StopMonitor()
+    {
+        _monitor?.Cancel();
+        _monitor?.Dispose();
+        _monitor = null;
     }
 
     public void Dispose()
     {
-        CancelExpirationTimer();
-        _currentUser = null;
+        ++_stateVersion;
+        StopMonitor();
+        _sessionId = null;
     }
 }

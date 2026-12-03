@@ -76,7 +76,7 @@
             }
 
             _model.Password = string.Empty;
-            Navigation.NavigateTo("/", replace: true);
+            Navigation.NavigateTo("/", forceLoad: true, replace: true);
         }
         finally
         {

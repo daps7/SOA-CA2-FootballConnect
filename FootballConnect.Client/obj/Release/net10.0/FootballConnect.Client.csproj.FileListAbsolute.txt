@@ -84,3 +84,4 @@ C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\FootballConnect.Client.genruntimeconfig.cache
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\ref\FootballConnect.Client.dll
 C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\compressed\rldupaw55k-{0}-tit9uo1u9f-tit9uo1u9f.gz
+C:\Users\dylan\RiderProjects\SOA-CA2-FootballConnect\FootballConnect.Client\obj\Release\net10.0\compressed\39x22m46m8-{0}-dlan16zh70-dlan16zh70.gz
