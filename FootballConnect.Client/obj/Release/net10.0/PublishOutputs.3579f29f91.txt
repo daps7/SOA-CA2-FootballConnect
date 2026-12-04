@@ -1,0 +1,7 @@
+C:\Users\dylan\RiderProjects\FootballConnect-Publish\client\FootballConnect.Client.exe
+C:\Users\dylan\RiderProjects\FootballConnect-Publish\client\appsettings.Development.json
+C:\Users\dylan\RiderProjects\FootballConnect-Publish\client\appsettings.json
+C:\Users\dylan\RiderProjects\FootballConnect-Publish\client\FootballConnect.Client.dll
+C:\Users\dylan\RiderProjects\FootballConnect-Publish\client\FootballConnect.Client.runtimeconfig.json
+C:\Users\dylan\RiderProjects\FootballConnect-Publish\client\FootballConnect.Client.pdb
+C:\Users\dylan\RiderProjects\FootballConnect-Publish\client\FootballConnect.Client.deps.json

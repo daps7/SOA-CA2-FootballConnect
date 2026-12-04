@@ -1,1 +1,280 @@
+# Run in order against a disposable, migrated SQLite database with a seeded admin.
+# Set adminEmail and adminPassword in Rider's private HTTP Client environment.
+# Change demoEmail before each run or start with a fresh database.
 @FootballConnect_HostAddress = http://localhost:5086
+@demoEmail = assignment-player@example.com
+@demoPassword = DemoPlayer123!
+
+### Guests cannot read clubs
+GET {{FootballConnect_HostAddress}}/api/clubs
+
+> {%
+    client.test("Returns 401", function () {
+        client.assert(response.status === 401, "Unexpected status: " + response.status);
+    });
+%}
+
+### Register a player account
+POST {{FootballConnect_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "firstName": "Demo",
+  "lastName": "Player",
+  "email": "{{demoEmail}}",
+  "password": "{{demoPassword}}",
+  "confirmPassword": "{{demoPassword}}"
+}
+
+> {%
+    client.test("Returns 201", function () {
+        client.assert(response.status === 201, "Unexpected status: " + response.status);
+    });
+    if (response.status === 201) { client.assert(response.body.roles.includes('Player')); }
+%}
+
+### Sign in as the player
+POST {{FootballConnect_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{demoEmail}}",
+  "password": "{{demoPassword}}"
+}
+
+> {%
+    client.test("Returns 200", function () {
+        client.assert(response.status === 200, "Unexpected status: " + response.status);
+    });
+    if (response.status === 200) { client.global.set('playerToken', response.body.token); }
+%}
+
+### A player cannot create clubs
+POST {{FootballConnect_HostAddress}}/api/clubs
+Authorization: Bearer {{playerToken}}
+Content-Type: application/json
+
+{
+  "name": "Restricted FC",
+  "location": "Demo Town"
+}
+
+> {%
+    client.test("Returns 403", function () {
+        client.assert(response.status === 403, "Unexpected status: " + response.status);
+    });
+%}
+
+### Sign in as the administrator
+POST {{FootballConnect_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "password": "{{adminPassword}}"
+}
+
+> {%
+    client.test("Returns 200", function () {
+        client.assert(response.status === 200, "Unexpected status: " + response.status);
+    });
+    if (response.status === 200) { client.assert(response.body.roles.includes('Admin')); client.global.set('adminToken', response.body.token); }
+%}
+
+### Create the home club
+POST {{FootballConnect_HostAddress}}/api/clubs
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Demo Home FC",
+  "location": "Dundalk"
+}
+
+> {%
+    client.test("Returns 201", function () {
+        client.assert(response.status === 201, "Unexpected status: " + response.status);
+    });
+    if (response.status === 201) { client.global.set('homeClubId', response.body.clubId); }
+%}
+
+### Create the away club
+POST {{FootballConnect_HostAddress}}/api/clubs
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Demo Away FC",
+  "location": "Drogheda"
+}
+
+> {%
+    client.test("Returns 201", function () {
+        client.assert(response.status === 201, "Unexpected status: " + response.status);
+    });
+    if (response.status === 201) { client.global.set('awayClubId', response.body.clubId); }
+%}
+
+### Register a goalscorer
+POST {{FootballConnect_HostAddress}}/api/players
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "firstName": "Jamie",
+  "lastName": "Demo",
+  "position": "Striker",
+  "clubId": {{homeClubId}}
+}
+
+> {%
+    client.test("Returns 201", function () {
+        client.assert(response.status === 201, "Unexpected status: " + response.status);
+    });
+    if (response.status === 201) { client.global.set('scorerId', response.body.playerId); }
+%}
+
+### Schedule a fixture
+POST {{FootballConnect_HostAddress}}/api/matches
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "homeClubId": {{homeClubId}},
+  "awayClubId": {{awayClubId}},
+  "matchDate": "2027-01-15T19:45:00",
+  "venue": "Demo Park"
+}
+
+> {%
+    client.test("Returns 201", function () {
+        client.assert(response.status === 201, "Unexpected status: " + response.status);
+    });
+    if (response.status === 201) { client.global.set('matchId', response.body.matchId); }
+%}
+
+### Reject a goal before kickoff
+POST {{FootballConnect_HostAddress}}/api/goals
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "matchId": {{matchId}},
+  "playerId": {{scorerId}},
+  "minute": 45,
+  "stoppageTime": 2
+}
+
+> {%
+    client.test("Returns 409", function () {
+        client.assert(response.status === 409, "Unexpected status: " + response.status);
+    });
+%}
+
+### Start the fixture
+PUT {{FootballConnect_HostAddress}}/api/matches/{{matchId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "homeClubId": {{homeClubId}},
+  "awayClubId": {{awayClubId}},
+  "matchDate": "2027-01-15T19:45:00",
+  "venue": "Demo Park",
+  "status": 1
+}
+
+> {%
+    client.test("Returns 204", function () {
+        client.assert(response.status === 204, "Unexpected status: " + response.status);
+    });
+%}
+
+### Record a stoppage-time goal
+POST {{FootballConnect_HostAddress}}/api/goals
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "matchId": {{matchId}},
+  "playerId": {{scorerId}},
+  "minute": 45,
+  "stoppageTime": 2
+}
+
+> {%
+    client.test("Returns 201", function () {
+        client.assert(response.status === 201, "Unexpected status: " + response.status);
+    });
+%}
+
+### Complete the fixture
+PUT {{FootballConnect_HostAddress}}/api/matches/{{matchId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "homeClubId": {{homeClubId}},
+  "awayClubId": {{awayClubId}},
+  "matchDate": "2027-01-15T19:45:00",
+  "venue": "Demo Park",
+  "status": 2
+}
+
+> {%
+    client.test("Returns 204", function () {
+        client.assert(response.status === 204, "Unexpected status: " + response.status);
+    });
+%}
+
+### Check the recorded result as a player
+GET {{FootballConnect_HostAddress}}/api/matches/{{matchId}}
+Authorization: Bearer {{playerToken}}
+
+> {%
+    client.test("Returns 200", function () {
+        client.assert(response.status === 200, "Unexpected status: " + response.status);
+    });
+    if (response.status === 200) { client.assert(response.body.homeScore === 1 && response.body.awayScore === 0, 'Expected a 1–0 result'); }
+%}
+
+### Check the goalscorer’s official total
+GET {{FootballConnect_HostAddress}}/api/statistics/players/{{scorerId}}
+Authorization: Bearer {{playerToken}}
+
+> {%
+    client.test("Returns 200", function () {
+        client.assert(response.status === 200, "Unexpected status: " + response.status);
+    });
+    if (response.status === 200) { client.assert(response.body.totalGoals === 1 && response.body.stoppageTimeGoals === 1, 'Expected one official stoppage-time goal'); }
+%}
+
+### Check the winner earned three points
+GET {{FootballConnect_HostAddress}}/api/statistics/league-table
+Authorization: Bearer {{playerToken}}
+
+> {%
+    client.test("Returns 200", function () {
+        client.assert(response.status === 200, "Unexpected status: " + response.status);
+    });
+    if (response.status === 200) { const winner = response.body.find(club => club.clubId === Number(client.global.get('homeClubId'))); client.assert(winner?.points === 3, 'Expected three points'); }
+%}
+
+### Reject reopening a completed match
+PUT {{FootballConnect_HostAddress}}/api/matches/{{matchId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "homeClubId": {{homeClubId}},
+  "awayClubId": {{awayClubId}},
+  "matchDate": "2027-01-15T19:45:00",
+  "venue": "Demo Park",
+  "status": 0
+}
+
+> {%
+    client.test("Returns 409", function () {
+        client.assert(response.status === 409, "Unexpected status: " + response.status);
+    });
+%}

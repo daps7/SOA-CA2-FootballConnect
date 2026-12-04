@@ -113,14 +113,24 @@ var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
 {
+    var seedDemo = app.Configuration.GetValue<bool>("DemoSeed:Enabled");
     if (app.Environment.IsEnvironment("Testing"))
     {
         var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await context.Database.EnsureCreatedAsync();
     }
+    else if (seedDemo)
+    {
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await context.Database.MigrateAsync();
+    }
 
     await IdentitySeeder.SeedRolesAsync(scope.ServiceProvider);
     await IdentitySeeder.SeedAdminAsync(scope.ServiceProvider, app.Configuration);
+    if (seedDemo)
+    {
+        await DatabaseSeeder.SeedAsync(scope.ServiceProvider, app.Configuration);
+    }
 }
 
 // Configure the HTTP request pipeline.
